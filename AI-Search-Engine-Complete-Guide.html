@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>AI Search Engine — Complete Technical Guide</title>
+<style>
+  body { font-family: Calibri, Arial, sans-serif; font-size: 11pt; line-height: 1.6; max-width: 900px; margin: 40px auto; color: #1a1a1a; }
+  h1 { font-size: 24pt; color: #1a3a6b; border-bottom: 3px solid #1a3a6b; padding-bottom: 8px; margin-top: 40px; }
+  h2 { font-size: 16pt; color: #1a3a6b; border-bottom: 1px solid #ccc; padding-bottom: 4px; margin-top: 30px; }
+  h3 { font-size: 13pt; color: #2e5fa3; margin-top: 20px; }
+  h4 { font-size: 11pt; color: #444; margin-top: 16px; font-weight: bold; }
+  table { border-collapse: collapse; width: 100%; margin: 16px 0; font-size: 10pt; }
+  th { background: #1a3a6b; color: white; padding: 8px 12px; text-align: left; }
+  td { border: 1px solid #ccc; padding: 7px 12px; vertical-align: top; }
+  tr:nth-child(even) td { background: #f5f7fa; }
+  pre { background: #f0f0f0; padding: 12px 16px; border-left: 4px solid #1a3a6b; font-family: Consolas, monospace; font-size: 9.5pt; white-space: pre-wrap; margin: 12px 0; }
+  code { background: #f0f0f0; font-family: Consolas, monospace; font-size: 9.5pt; padding: 1px 4px; }
+  .status-built { color: #1a7a1a; font-weight: bold; }
+  .status-partial { color: #b36b00; font-weight: bold; }
+  .status-missing { color: #c00; font-weight: bold; }
+  .callout { background: #eef3fb; border-left: 4px solid #2e5fa3; padding: 12px 16px; margin: 16px 0; }
+  .callout-green { background: #eefaee; border-left: 4px solid #1a7a1a; padding: 12px 16px; margin: 16px 0; }
+  .callout-orange { background: #fff8ee; border-left: 4px solid #b36b00; padding: 12px 16px; margin: 16px 0; }
+  ul { margin: 8px 0; padding-left: 24px; }
+  li { margin: 4px 0; }
+  .page-break { page-break-before: always; }
+  .toc a { color: #1a3a6b; text-decoration: none; }
+  .toc li { margin: 6px 0; }
+  .subtitle { font-size: 13pt; color: #666; font-style: italic; margin-top: -10px; }
+</style>
+</head>
+<body>
+
+<h1 style="font-size:28pt; text-align:center; border:none;">AI Search Engine</h1>
+<p style="text-align:center; font-size:14pt; color:#666;">Complete Technical Guide — From Concept to Industry Standard</p>
+<p style="text-align:center; color:#999;">Covering all discussions from April 27 – April 30, 2026</p>
+
+<hr style="border: 2px solid #1a3a6b; margin: 30px 0;">
+
+<!-- TABLE OF CONTENTS -->
+<h2>Table of Contents</h2>
+<ul class="toc">
+  <li><a href="#s1">1. Project Overview & Current State</a></li>
+  <li><a href="#s2">2. Architecture — 31 Building Blocks</a></li>
+  <li><a href="#s3">3. Hybrid Search — The Core Pipeline</a></li>
+  <li><a href="#s4">4. Semantic Search Deep Dive</a></li>
+  <li><a href="#s5">5. Re-Ranking — All Four Types</a></li>
+  <li><a href="#s6">6. Natural Language Query Processing</a></li>
+  <li><a href="#s7">7. Business Attribute Filtering</a></li>
+  <li><a href="#s8">8. Catalog Ingestion Pipeline</a></li>
+  <li><a href="#s9">9. The Learning Flywheel</a></li>
+  <li><a href="#s10">10. Technology Stack — What Is Actually Needed</a></li>
+  <li><a href="#s11">11. How Klevu Works — End to End</a></li>
+  <li><a href="#s12">12. Klevu vs This Project — Full Gap Analysis</a></li>
+  <li><a href="#s13">13. Iterative Roadmap to Industry Standard</a></li>
+</ul>
+
+<!-- ============================================================ -->
+<div class="page-break"></div>
+<h1 id="s1">1. Project Overview &amp; Current State</h1>
+
+<h2>1.1 What This Project Is</h2>
+<p>A <strong>multi-tenant AI-powered search API</strong> — a self-hosted alternative to Klevu. Each client (tenant) gets an isolated API key and project partition. The engine returns <code>source_id</code> lists only — clients keep their own database as the source of truth. The engine never stores full product records.</p>
+
+<table>
+  <tr><th>Aspect</th><th>Detail</th></tr>
+  <tr><td>Purpose</td><td>Replace Klevu for e-commerce clients at lower cost with full control</td></tr>
+  <tr><td>Model</td><td>Multi-tenant SaaS — one engine, isolated partitions per client</td></tr>
+  <tr><td>Returns</td><td>source_ids + relevance scores only (not full product data)</td></tr>
+  <tr><td>First Tenant</td><td>ec_imtra (Imtra Marine products)</td></tr>
+  <tr><td>Stack</td><td>Node.js + Fastify 5.x, PostgreSQL + pgvector + pg_trgm, Hugging Face API</td></tr>
+</table>
+
+<h2>1.2 Current State (April 2026)</h2>
+<p>The <strong>search core is built and working</strong>. The surrounding infrastructure is largely missing.</p>
+
+<table>
+  <tr><th>Component</th><th>Status</th><th>Location</th></tr>
+  <tr><td>Hybrid search (keyword + fuzzy + semantic)</td><td class="status-built">✅ Built</td><td>src/lib/search.js</td></tr>
+  <tr><td>RRF Fusion</td><td class="status-built">✅ Built</td><td>src/lib/search.js</td></tr>
+  <tr><td>API key authentication</td><td class="status-built">✅ Built</td><td>src/plugins/auth.js</td></tr>
+  <tr><td>Rule-based query parser</td><td class="status-built">✅ Built</td><td>src/lib/query-parser.js</td></tr>
+  <tr><td>Embedding service (query time)</td><td class="status-built">✅ Built</td><td>src/lib/embeddings.js</td></tr>
+  <tr><td>search_entities table + ec_imtra partition</td><td class="status-built">✅ In Supabase</td><td>DB</td></tr>
+  <tr><td>Filter whitelist (expanded in session)</td><td class="status-built">✅ Built</td><td>src/lib/query-parser.js</td></tr>
+  <tr><td>Tags JSONB array filter</td><td class="status-built">✅ Built</td><td>src/lib/search.js</td></tr>
+  <tr><td>Feed/data ingestion pipeline</td><td class="status-missing">❌ Not built</td><td>—</td></tr>
+  <tr><td>Redis cache layer</td><td class="status-missing">❌ Not built</td><td>—</td></tr>
+  <tr><td>Cross-encoder re-ranking</td><td class="status-missing">❌ Not built</td><td>—</td></tr>
+  <tr><td>Analytics tables + event logging</td><td class="status-missing">❌ Not built</td><td>—</td></tr>
+  <tr><td>Synonym engine</td><td class="status-missing">❌ Not built</td><td>—</td></tr>
+  <tr><td>Autocomplete endpoint</td><td class="status-missing">❌ Not built</td><td>—</td></tr>
+  <tr><td>JS SDK / search widget</td><td class="status-missing">❌ Not built</td><td>—</td></tr>
+  <tr><td>Admin dashboard</td><td class="status-missing">❌ Not built</td><td>—</td></tr>
+  <tr><td>Merchandising rules</td><td class="status-missing">❌ Not built</td><td>—</td></tr>
+  <tr><td>LTR model</td><td class="status-missing">❌ Not built</td><td>—</td></tr>
+</table>
+
+<div class="callout-green">
+  <strong>Key insight:</strong> The 9 built blocks are exactly the right 9 to have first — they form the search core itself. All missing blocks are infrastructure around a proven engine.
+</div>
+
+<h2>1.3 Production Readiness</h2>
+<p><strong>Current: ~40–50%</strong> — The search algorithm is complete. The data pipeline (ingestion), caching, and surrounding product features are not yet built.</p>
+
+<!-- ============================================================ -->
+<div class="page-break"></div>
+<h1 id="s2">2. Architecture — 31 Building Blocks</h1>
+
+<h2>2.1 The Layered View</h2>
+<pre>
+LAYER 1 — CLIENT
+  [ JS SDK / Search Widget ]   [ Mobile SDK ]   [ Direct API ]
+
+LAYER 2 — ENTRY
+  [ API Gateway ]  →  [ Auth Middleware ]  →  [ Rate Limiter ]
+
+LAYER 3 — INTELLIGENCE
+  [ Query Parser ]  →  [ Intent Canonicalizer ]  →  [ Synonym Expander ]
+
+LAYER 4 — SEARCH CORE
+  [ Search Orchestrator ]
+       ↓           ↓           ↓
+  [Keyword]   [Fuzzy]   [Semantic]   ← 3 parallel branches
+       ↓           ↓           ↓
+  [ RRF Fusion ]
+
+LAYER 5 — RANKING
+  [ Cross-Encoder ]  →  [ LTR Model ]  →  [ Behavioral Boosts ]
+
+LAYER 6 — BUSINESS LOGIC
+  [ Merchandising Rules ]  →  [ Response Formatter ]
+
+LAYER 7 — DATA
+  [ Search Index ]   [ Cache (Redis) ]   [ Relational DB (Postgres) ]
+
+LAYER 8 — INGESTION
+  [ Feed Ingestion API ]  →  [ Catalog Enricher ]  →  [ Embedding Service ]
+                          →  [ Job Queue (BullMQ) ]  →  [ Index Writer ]
+
+LAYER 9 — LEARNING
+  [ Analytics Collector ]  →  [ Analytics Store ]  →  [ ML Pipeline ]
+
+LAYER 10 — MANAGEMENT
+  [ Admin Dashboard ]   [ Tenant Manager ]   [ Health Monitor ]
+</pre>
+
+<h2>2.2 Status of All 31 Blocks</h2>
+<table>
+  <tr><th>Layer</th><th>Block</th><th>Status</th></tr>
+  <tr><td>Client</td><td>JS SDK / Search Widget</td><td class="status-missing">❌ Not built</td></tr>
+  <tr><td>Client</td><td>Mobile SDK</td><td class="status-missing">❌ Not built</td></tr>
+  <tr><td>Entry</td><td>API Gateway (Fastify)</td><td class="status-built">✅ Built</td></tr>
+  <tr><td>Entry</td><td>Auth Middleware</td><td class="status-built">✅ Built</td></tr>
+  <tr><td>Entry</td><td>Rate Limiter</td><td class="status-missing">❌ Not built</td></tr>
+  <tr><td>Intelligence</td><td>Query Parser (rule-based)</td><td class="status-partial">⚠️ Basic only</td></tr>
+  <tr><td>Intelligence</td><td>Intent Canonicalizer</td><td class="status-missing">❌ Not built</td></tr>
+  <tr><td>Intelligence</td><td>Synonym Expander</td><td class="status-missing">❌ Not built</td></tr>
+  <tr><td>Search Core</td><td>Search Orchestrator</td><td class="status-built">✅ Built</td></tr>
+  <tr><td>Search Core</td><td>Keyword Branch</td><td class="status-built">✅ Built</td></tr>
+  <tr><td>Search Core</td><td>Fuzzy Branch</td><td class="status-built">✅ Built</td></tr>
+  <tr><td>Search Core</td><td>Semantic Branch</td><td class="status-built">✅ Built</td></tr>
+  <tr><td>Search Core</td><td>RRF Fusion</td><td class="status-built">✅ Built</td></tr>
+  <tr><td>Ranking</td><td>Cross-Encoder Re-ranker</td><td class="status-missing">❌ Not built</td></tr>
+  <tr><td>Ranking</td><td>LTR Model (LightGBM)</td><td class="status-missing">❌ Not built</td></tr>
+  <tr><td>Ranking</td><td>Behavioral Boosts</td><td class="status-missing">❌ Not built</td></tr>
+  <tr><td>Business</td><td>Merchandising Rules</td><td class="status-missing">❌ Not built</td></tr>
+  <tr><td>Business</td><td>Response Formatter</td><td class="status-partial">⚠️ Partial</td></tr>
+  <tr><td>Data</td><td>Search Index (pgvector)</td><td class="status-built">✅ In Supabase</td></tr>
+  <tr><td>Data</td><td>Cache Layer (Redis)</td><td class="status-missing">❌ Not built</td></tr>
+  <tr><td>Data</td><td>Relational DB (Postgres)</td><td class="status-partial">⚠️ projects table only</td></tr>
+  <tr><td>Ingestion</td><td>Feed Ingestion API</td><td class="status-missing">❌ Not built</td></tr>
+  <tr><td>Ingestion</td><td>Catalog Enricher</td><td class="status-missing">❌ Not built</td></tr>
+  <tr><td>Ingestion</td><td>Embedding Service (ingest)</td><td class="status-missing">❌ Not built</td></tr>
+  <tr><td>Ingestion</td><td>Job Queue (BullMQ)</td><td class="status-missing">❌ Not built</td></tr>
+  <tr><td>Learning</td><td>Analytics Collector</td><td class="status-missing">❌ Not built</td></tr>
+  <tr><td>Learning</td><td>Analytics Store</td><td class="status-missing">❌ Not built</td></tr>
+  <tr><td>Learning</td><td>ML Pipeline</td><td class="status-missing">❌ Not built</td></tr>
+  <tr><td>Management</td><td>Admin Dashboard</td><td class="status-missing">❌ Not built</td></tr>
+  <tr><td>Management</td><td>Tenant Manager</td><td class="status-partial">⚠️ CLI scripts only</td></tr>
+  <tr><td>Management</td><td>Health Monitor</td><td class="status-missing">❌ Not built</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<div class="page-break"></div>
+<h1 id="s3">3. Hybrid Search — The Core Pipeline</h1>
+
+<h2>3.1 How the Three Branches Work</h2>
+<p>All three branches run simultaneously via <code>Promise.all()</code> — total search time equals the slowest branch, not the sum.</p>
+
+<h3>Branch 1: Keyword Search (BM25 / tsvector)</h3>
+<p><strong>What it does:</strong> Finds products where query words appear in title or body text. Uses PostgreSQL's full-text search with <code>ts_rank_cd()</code> ranking.</p>
+<pre>
+Query: "polo t-shirt"
+→ plainto_tsquery('polo & t-shirt')
+→ WHERE search_text @@ query
+→ Ranked by ts_rank_cd() — considers term frequency, position
+→ Best at: exact matches, brand names, SKUs, model numbers
+→ Worst at: typos, synonyms, conceptual meaning
+</pre>
+
+<h3>Branch 2: Fuzzy Search (pg_trgm)</h3>
+<p><strong>What it does:</strong> Finds products even when query words are misspelled or abbreviated using trigram similarity.</p>
+<pre>
+Query: "polo tsart" (typo)
+Trigrams of "tsart": [tsa, sar, art]
+Compare against trigrams in all product titles
+word_similarity("tsart", "polo t-shirt") = 0.62 → above 0.3 threshold → match
+word_similarity("tsart", "polo jacket") = 0.08 → below threshold → excluded
+→ Best at: typos, abbreviations, partial words
+→ Worst at: completely different words with same meaning
+</pre>
+<p><strong>Known limitation:</strong> The <code>GREATEST(word_similarity, similarity)</code> expression in the WHERE clause cannot efficiently use a trigram index. Fine for small catalogs (&lt;50k rows), will degrade at scale.</p>
+
+<h3>Branch 3: Semantic Search (pgvector + HNSW)</h3>
+<p><strong>What it does:</strong> Converts query to a 384-dimensional vector and finds products whose vectors are closest in meaning.</p>
+<pre>
+Query: "polo tshirt" → [0.12, -0.45, 0.87, ...] (384 numbers via HF API)
+HNSW index: find 100 closest product vectors
+1 - (embedding &lt;=&gt; query_vector) = semantic_score
+Threshold: 0.2 (permissive — may surface loosely related results)
+→ Best at: synonyms, conceptual matches, cross-domain understanding
+→ Worst at: typos in raw query (before LLM correction)
+</pre>
+
+<h2>3.2 RRF Fusion</h2>
+<p>Reciprocal Rank Fusion combines all three result lists into one. Products appearing in multiple branches rank highest.</p>
+<pre>
+score = Σ 1/(k + rank)   where k = 60
+
+Product A in all three branches:
+  keyword rank 3:  1/(60+3)  = 0.0159
+  fuzzy rank 1:    1/(60+1)  = 0.0164
+  semantic rank 2: 1/(60+2)  = 0.0161
+  RRF total:       0.0484    ← high confidence
+
+Product B in keyword only:
+  keyword rank 1:  1/(60+1)  = 0.0164
+  RRF total:       0.0164    ← single signal
+
+Product A ranks higher — agreement across branches = higher confidence
+</pre>
+
+<h2>3.3 Industry Standard Hybrid Search</h2>
+<table>
+  <tr><th>Component</th><th>Industry Standard</th><th>Current State</th><th>Gap</th></tr>
+  <tr><td>Keyword search</td><td>Elasticsearch BM25 with tunable k1/b, field boosting</td><td>Postgres tsvector (simplified BM25)</td><td>Limited field boosting, no parameter tuning</td></tr>
+  <tr><td>Fuzzy search</td><td>Elasticsearch Levenshtein with configurable fuzziness</td><td>pg_trgm trigram similarity</td><td>Performance at scale, no index on GREATEST()</td></tr>
+  <tr><td>Semantic search</td><td>HNSW with ef_search tuning, pre-filtered ANN</td><td>pgvector HNSW (verify index exists)</td><td>ef_search not configured, HNSW index needs verification</td></tr>
+  <tr><td>Fusion</td><td>RRF or learned fusion weights (LTR)</td><td>RRF k=60 (equal weights)</td><td>Weights not learned from data</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<div class="page-break"></div>
+<h1 id="s4">4. Semantic Search Deep Dive</h1>
+
+<h2>4.1 Embedding vs ANN Search — Two Separate Things</h2>
+<p>These are commonly confused. They are completely separate systems.</p>
+<table>
+  <tr><th>Concept</th><th>What It Does</th><th>When It Runs</th></tr>
+  <tr><td><strong>Embedding</strong></td><td>Converts text to a vector (list of numbers) where similar meanings = similar numbers</td><td>At ingest (products) AND at search time (query)</td></tr>
+  <tr><td><strong>ANN Search</strong></td><td>Finds the closest vectors in a large collection without checking every single one</td><td>At search time only, using pre-built HNSW index</td></tr>
+</table>
+<pre>
+INGEST TIME (once per product, forever):
+  Product text → [Embedding Model] → Vector → stored in search_entities.embedding
+
+SEARCH TIME (every query):
+  Query text → [Embedding Model] → Query vector (HF API call)
+                                        ↓
+                          [HNSW index traversal — ANN search]
+                                        ↓
+                          Top-K similar product vectors returned
+</pre>
+
+<h2>4.2 How HNSW Works Internally</h2>
+<p>HNSW (Hierarchical Navigable Small World) builds a multi-layer graph at index creation time.</p>
+<pre>
+Layer 3 (top):  ●————————————●————————●   (few nodes, long jumps)
+Layer 2:        ●——●————●——●————●——●
+Layer 1:        ●—●—●——●—●—●——●—●——●—●
+Layer 0 (base): ●●●●●●●●●●●●●●●●●●●●●  (ALL products, short connections)
+
+Search process:
+1. Enter top layer, greedily jump to closest neighbor
+2. When no neighbor is closer, drop to next layer
+3. Repeat until Layer 0
+4. At Layer 0: do wider local search (size = ef_search parameter)
+5. Return top-K from that candidate pool
+</pre>
+
+<h3>ef_search Parameter</h3>
+<pre>
+ef_search = 40, LIMIT = 100: considers 40 internally → tries to return 100 → poor accuracy
+ef_search = 200, LIMIT = 100: considers 200 internally → returns best 100 → good accuracy
+
+pgvector automatically uses max(ef_search, LIMIT) — so LIMIT 100 raises quality floor
+</pre>
+
+<h3>Approximate vs Exact</h3>
+<p>HNSW does not guarantee the true top-100 nearest vectors. It returns vectors very likely in the true top-100 with <strong>95–99% accuracy</strong>. This is invisible to users — no one can tell if result #5 is actually #7 in true distance.</p>
+<table>
+  <tr><th>Method</th><th>Comparisons</th><th>Latency</th></tr>
+  <tr><td>Brute force (no index)</td><td>N (could be millions)</td><td>Seconds</td></tr>
+  <tr><td>HNSW (ANN)</td><td>~200–500 total</td><td>Milliseconds</td></tr>
+</table>
+
+<h2>4.3 Six Approaches to Semantic Search Quality</h2>
+
+<h3>Approach 1: Raw Embedding (Current — Baseline)</h3>
+<pre>
+Raw query → embed as-is → ANN search
+Problem: "tsirts" is unknown to the model → poor vector → misses relevant products
+</pre>
+
+<h3>Approach 2: LLM Query Correction Before Embedding (Recommended Now)</h3>
+<pre>
+"uspa polo tsirts long sliv" → [Claude Haiku] → "USPA polo collar long sleeve t-shirt"
+→ Embed clean text → much better vector → accurate ANN results
+Cost: ~$0.0003/query, cached by hash, cache hit rate 70–80% after ramp-up
+</pre>
+
+<h3>Approach 3: HyDE — Hypothetical Document Embedding (Advanced)</h3>
+<pre>
+"uspa polo tsirts long sliv under 1000"
+→ [LLM] → "USPA Men's Polo Collar Long Sleeve T-Shirt in white cotton.
+            Available in multiple sizes. Smart casual everyday wear."
+→ Embed this hypothetical product description → search
+Why it works: query embedding and product embeddings are in the same semantic space
+</pre>
+
+<h3>Approach 4: Multi-Query Embedding</h3>
+<pre>
+Generate 3 interpretations of the query → embed each → union top-20 results from each
+→ Gives a "search radius" instead of a single point in vector space
+→ Handles ambiguous queries
+</pre>
+
+<h3>Approach 5: Cross-Encoder Re-Ranking (Covered in Section 5)</h3>
+
+<h3>Approach 6: Catalog Enrichment at Ingest Time (Klevu's Core Approach)</h3>
+<pre>
+At ingest: "USPA Polo T-Shirt"
+→ [LLM enrichment]: "polo collar, collared shirt, men's top, casual shirt,
+                     cotton tee, everyday wear, USPA brand, polo neck, formal casual..."
+→ Embed enriched text → richer product vector in index
+→ Query "polo tsirt" → vector now matches even without exact words
+Pay the LLM cost once per product (at ingest), benefit on every future search
+</pre>
+
+<h2>4.4 The Both-Sides Problem</h2>
+<div class="callout">
+  <strong>Key insight:</strong> Semantic search quality depends on BOTH sides:<br>
+  <strong>Query side:</strong> LLM correction before embedding fixes typos<br>
+  <strong>Product side:</strong> Catalog enrichment at ingest makes product vectors richer<br>
+  Most implementations only think about the query side.
+</div>
+
+<!-- ============================================================ -->
+<div class="page-break"></div>
+<h1 id="s5">5. Re-Ranking — All Four Types</h1>
+
+<h2>5.1 Why Re-Ranking Exists</h2>
+<p>First-pass retrieval (HNSW + keyword + fuzzy + RRF) is optimized for <strong>speed</strong> — it must scan millions of products in milliseconds. That speed comes at a cost: the ranking is approximate and ignores many signals that matter for true relevance.</p>
+<p>Re-ranking runs on a small candidate set (typically 50–200 results) and produces a much more accurate ordering. It can afford to be slower because it processes only a tiny fraction of the catalog.</p>
+<pre>
+First pass:   fast, looks at ALL products, returns top 100    ~30ms
+Re-ranking:   slow, looks at only 100 products, re-orders     ~100ms
+Combined:     fast enough for production, dramatically better  ~130ms
+</pre>
+
+<h2>5.2 Type 1: Cross-Encoder Re-Ranking</h2>
+<h3>Bi-Encoder vs Cross-Encoder</h3>
+<table>
+  <tr><th></th><th>Bi-Encoder (Current)</th><th>Cross-Encoder</th></tr>
+  <tr><td>How it works</td><td>Encodes query and product separately, compares vectors</td><td>Takes query + product as single combined input</td></tr>
+  <tr><td>Token interaction</td><td>None — each side compressed independently</td><td>Full cross-attention: every query token sees every product token</td></tr>
+  <tr><td>Speed</td><td>Fast (product vectors pre-computed)</td><td>Slow (must run at query time per candidate)</td></tr>
+  <tr><td>Accuracy</td><td>Good for recall</td><td>Dramatically better for precision</td></tr>
+  <tr><td>Use case</td><td>First-pass retrieval (millions of products)</td><td>Re-ranking (100 candidates)</td></tr>
+</table>
+
+<h3>What Cross-Encoder Catches That Bi-Encoders Miss</h3>
+<pre>
+Example — Attribute specificity:
+  Query:    "long sleeve polo t-shirt"
+  Product A: "USPA Polo T-Shirt — long and short sleeve available" (long sleeve is a variant)
+  Product B: "USPA Long Sleeve Polo T-Shirt" (long sleeve is primary)
+
+  Bi-encoder:   both score similarly (same vocabulary in vector space)
+  Cross-encoder: Product B scores much higher (reads context: B is primarily long sleeve)
+
+Example — Negation:
+  Query:    "running shoes not Nike"
+  Product:  "Nike Air Max running shoes"
+
+  Bi-encoder:  high score (running, shoes, Nike all present)
+  Cross-encoder: low score (correctly penalizes explicit exclusion)
+</pre>
+
+<h3>Practical Options for Cross-Encoder</h3>
+<table>
+  <tr><th>Option</th><th>Latency</th><th>Cost/1000 searches</th><th>Setup</th></tr>
+  <tr><td><strong>Cohere Rerank API</strong></td><td>50–100ms</td><td>~$1</td><td>10 minutes</td></tr>
+  <tr><td>Jina Reranker API</td><td>50–100ms</td><td>~$0.18</td><td>10 minutes</td></tr>
+  <tr><td>Self-hosted HF model</td><td>20–80ms</td><td>Compute only (~$0.10)</td><td>2–3 days + GPU</td></tr>
+</table>
+<p><strong>Recommendation:</strong> Start with Cohere Rerank API. Switch to self-hosted when volume justifies it.</p>
+
+<h2>5.3 Type 2: Learning to Rank (LTR)</h2>
+<p>LTR learns optimal ranking weights from your actual user behavior data. Cross-encoder is a feature; LTR is the model that combines ALL features.</p>
+
+<h3>The Feature Vector</h3>
+<pre>
+For each (query, product) pair:
+[
+  keyword_score,        // from full-text search
+  fuzzy_score,          // from trigram similarity
+  semantic_score,       // from cosine distance
+  cross_encoder_score,  // from re-ranker
+  price_in_range,       // 1 if within query's price intent
+  brand_exact_match,    // 1 if brand in query matches product
+  in_stock,             // 1/0
+  is_promoted,          // 1/0
+  ctr_for_this_query,   // historical click-through rate
+  purchase_rate,        // purchases after clicks
+  avg_rating,           // star rating
+  days_since_added,     // recency signal
+]
+</pre>
+
+<h3>The Algorithm: LightGBM LambdaMART</h3>
+<pre>
+import lightgbm as lgb
+
+model = lgb.LGBMRanker(objective="lambdarank", metric="ndcg")
+model.fit(X_train, y_train, group=query_groups)
+# y_train labels: 0=bad, 1=fair, 2=good, 3=perfect
+# Trains in seconds, inference in ~2ms for 100 candidates
+</pre>
+
+<h3>Data Requirements</h3>
+<table>
+  <tr><th>Data Volume</th><th>What You Can Do</th></tr>
+  <tr><td>0 click data</td><td>Cross-encoder only</td></tr>
+  <tr><td>100–500 annotated queries</td><td>Basic LTR with manual labels</td></tr>
+  <tr><td>1,000–5,000 clicks</td><td>First meaningful behavioral LTR model</td></tr>
+  <tr><td>10,000+ clicks</td><td>Robust LTR, behavioral signals dominate</td></tr>
+  <tr><td>100,000+ clicks</td><td>Full behavioral re-ranking + embedding fine-tuning</td></tr>
+</table>
+
+<h2>5.4 Type 3: Behavioral Boosts (Pre-LTR)</h2>
+<p>Simple score multipliers applied while waiting for enough click data to train LTR.</p>
+<table>
+  <tr><th>Attribute</th><th>Boost Multiplier</th></tr>
+  <tr><td>is_promoted = true</td><td>score × 1.3</td></tr>
+  <tr><td>discount_pct > 20%</td><td>score × up to 1.5</td></tr>
+  <tr><td>delivery_days &lt;= 2</td><td>score × 1.15</td></tr>
+  <tr><td>rating > 4.5</td><td>score × 1.1</td></tr>
+  <tr><td>stock_count &lt; 5</td><td>score × 1.05 (urgency)</td></tr>
+</table>
+
+<h2>5.5 Type 4: Merchandising Rules</h2>
+<p>Explicit business overrides applied last — after all algorithmic ranking.</p>
+<pre>
+Rules stored in merchandising_rules table:
+  - Pin:      For query "chartplotter" → always show IMTRA-NAV-003 at position 1
+  - Boost:    All products tagged "sale" → boost score by 50%
+  - Inject:   Show a sponsored product at position 3 for every search
+  - Ban:      Never show product DISC-001 in any search results
+  - Redirect: If query = "contact" → redirect to /contact-us page
+  - Banner:   Show sale banner image for queries containing "sale"
+</pre>
+
+<h2>5.6 Re-Ranking Quality Hierarchy</h2>
+<pre>
+Level 1 (current):  Raw RRF scores — equal weight to all branches
+Level 2 (next):     + Behavioral score boosts (promotions, delivery, rating)
+Level 3 (month 2):  + Cross-encoder re-ranking (Cohere Rerank)
+Level 4 (month 4+): + LTR model trained on click data
+Level 5 (month 6+): + Behavioral signals (CTR, purchase rate) in LTR features
+Level 6 (Klevu):    + Years of accumulated behavioral data per merchant
+</pre>
+
+<!-- ============================================================ -->
+<div class="page-break"></div>
+<h1 id="s6">6. Natural Language Query Processing</h1>
+
+<h2>6.1 The Challenge — The Typo Query Example</h2>
+<pre>
+"uspa white colar polo tsart long sliv in 1000"
+
+Problems:
+  tsart → typo (t-shirt)          Needs: spell correction
+  sliv  → typo (sleeve)           Needs: spell correction
+  colar → typo (collar/color)     Needs: spell correction + disambiguation
+  uspa  → brand recognition       Needs: entity extraction
+  polo  → category inference      Needs: semantic understanding
+  long sliv → attribute           Needs: attribute normalization
+  in 1000 → price_max             Needs: price pattern recognition
+
+Current rule-based parser handles: ONLY "in 1000" → price_max: 1000 (1 out of 6)
+</pre>
+
+<h2>6.2 Three Approaches Compared</h2>
+<table>
+  <tr><th>Approach</th><th>Handles Typos</th><th>Latency</th><th>Verdict</th></tr>
+  <tr><td>Enhanced rule-based (current direction)</td><td>❌ No</td><td>~0ms</td><td>Dead end — scales poorly</td></tr>
+  <tr><td>Text2SQL / NL2SQL models</td><td>❌ No</td><td>varies</td><td>Wrong tool — built for BI queries, not search intent extraction</td></tr>
+  <tr><td><strong>LLM structured extraction</strong></td><td>✅ Yes</td><td>100–200ms</td><td><strong>Correct approach — handles everything in one call</strong></td></tr>
+</table>
+
+<h2>6.3 The Recommended Hybrid Architecture</h2>
+<pre>
+Raw query
+  → Layer 1: Existing rule-based (price, sort, explicit filters)   ~0ms
+  → Layer 2: Catalog fuzzy match (tokens vs known brands in DB)    ~5ms
+  → Layer 3: LLM extraction for remainder (typos, semantic attrs)  ~150ms, cached
+  → Merge all three → final structured intent
+</pre>
+
+<h2>6.4 The LLM Extraction Schema</h2>
+<pre>
+Input:  "uspa white colar polo tsart long sliv in 1000"
+Model:  Claude Haiku (claude-haiku-4-5-20251001)
+
+Output JSON:
+{
+  "brand": "USPA",
+  "category": "polo tshirts",
+  "type": "long sleeve",
+  "color": null,
+  "price_max": 1000,
+  "clean_query": "white",
+  "ambiguities": [
+    {
+      "term": "white",
+      "interpretations": ["color=white", "collar_style=white collar"]
+    }
+  ],
+  "confidence": 0.88
+}
+</pre>
+
+<h2>6.5 Query Intent Canonicalization</h2>
+<p>Two different phrasings of the same intent must produce the same structured output and hit the same cache key.</p>
+<pre>
+Query A: "uspa polo tsart long sliv in 1000"
+  → Parsed: { brand: "USPA", category: "polo tshirts", type: "long sleeve", price_max: 1000 }
+
+Query B: "polo tshirt with long sliv uspa brand under 1000"
+  → Parsed: { brand: "USPA", category: "polo tshirts", type: "long sleeve", price_max: 1000 }
+
+Canonical fingerprint (sort keys alphabetically, lowercase values):
+  "brand=uspa|category=polo tshirts|price_max=1000|type=long sleeve"
+  → hash: "a3f8c2..."  ← SAME key for both queries → same cache entry
+</pre>
+
+<h2>6.6 Handling Ambiguity — "White" Problem</h2>
+<p>When "white" appears near "collar" and "polo", it could mean:</p>
+<ul>
+  <li>Shirt color is white → <code>color=white</code> (filter in metadata)</li>
+  <li>Collar style is white collar → design attribute (semantic search)</li>
+</ul>
+<p><strong>Resolution strategy:</strong></p>
+<pre>
+Unambiguous attributes → hard SQL filters (brand, category, type, price)
+Ambiguous terms        → clean_query for semantic search
+
+Semantic search naturally surfaces both interpretations:
+  - White polo t-shirts (color match)
+  - Polo t-shirts with white contrast collar (design match)
+No need to run two separate queries — semantic search handles it.
+</pre>
+<p>When two genuinely different <em>structured</em> interpretations exist: run both queries in parallel via <code>Promise.all()</code>, union results, label which interpretation each result matched.</p>
+
+<h2>6.7 Industry Standard Query Understanding</h2>
+<table>
+  <tr><th>Feature</th><th>Industry Standard</th><th>Current State</th></tr>
+  <tr><td>Typo correction</td><td>LLM + fuzzy matching + catalog-aware</td><td>Trigram fuzzy only (no LLM)</td></tr>
+  <tr><td>Entity extraction</td><td>Custom NER model (trained on query logs)</td><td>Regex patterns only</td></tr>
+  <tr><td>Canonicalization</td><td>Deterministic fingerprint → cache</td><td>Not built</td></tr>
+  <tr><td>Ambiguity handling</td><td>Multi-interpretation + semantic fallback</td><td>Not built</td></tr>
+  <tr><td>Confidence scoring</td><td>Fallback to semantic search on low confidence</td><td>Static 0.7 confidence</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<div class="page-break"></div>
+<h1 id="s7">7. Business Attribute Filtering</h1>
+
+<h2>7.1 Three Places to Apply Filters</h2>
+<pre>
+All products in DB
+      ↓
+[Stage 1] SQL WHERE clause      ← hard filters BEFORE/DURING HNSW
+      ↓
+Top 100 candidates
+      ↓
+[Stage 2] Score modifier layer  ← soft boosts on 100 candidates
+      ↓
+[Stage 3] Merchandising rules   ← business overrides on final results
+      ↓
+Final top 10 returned
+</pre>
+
+<h2>7.2 Which Attributes Go Where</h2>
+<table>
+  <tr><th>Attribute</th><th>Stage</th><th>Reason</th></tr>
+  <tr><td>in_stock = true</td><td>SQL WHERE (hard)</td><td>Never show out-of-stock</td></tr>
+  <tr><td>is_active = true</td><td>SQL WHERE (hard)</td><td>Never show inactive listings</td></tr>
+  <tr><td>delivery_days &lt;= 3 (user filter)</td><td>SQL WHERE (hard)</td><td>User explicitly requested fast delivery</td></tr>
+  <tr><td>Promotion flag</td><td>Score boost × 1.3</td><td>Show promotions higher, not exclusively</td></tr>
+  <tr><td>Discount %</td><td>Score boost</td><td>Rank better discounts higher</td></tr>
+  <tr><td>Star rating</td><td>Score boost</td><td>Rank higher-rated products higher</td></tr>
+  <tr><td>Pinned product</td><td>Merchandising rules</td><td>Merchant explicit override</td></tr>
+  <tr><td>Sponsored slot</td><td>Merchandising rules</td><td>Business model / revenue</td></tr>
+</table>
+
+<h2>7.3 Hard Filter Tradeoff</h2>
+<div class="callout-orange">
+  <strong>Important:</strong> Very selective hard filters (e.g., only 50 of 10,000 products in stock) force HNSW to traverse more of the graph to find 100 matching candidates — reducing index efficiency. Fine at current scale. Matters at 100k+ rows with highly selective filters.
+</div>
+
+<!-- ============================================================ -->
+<div class="page-break"></div>
+<h1 id="s8">8. Catalog Ingestion Pipeline</h1>
+
+<h2>8.1 Why This Is the Most Critical Missing Block</h2>
+<p>Without an ingestion pipeline, there is no way to get client product data into the search engine. The feed for ec_imtra was apparently loaded manually. Every new client requires a proper automated pipeline.</p>
+
+<h2>8.2 The Full Ingestion Flow</h2>
+<pre>
+Client sends products to POST /ingest
+        ↓
+[Feed Ingestion API]
+  Validate records
+  Queue jobs in BullMQ (return 200 OK immediately — do not wait)
+        ↓
+[BullMQ Job Queue on Redis]
+  Retry on failure, backoff, dead-letter queue
+        ↓
+[Worker 1: Catalog Enricher]
+  For each product → Claude Haiku prompt:
+  "Add 15-20 related search terms: synonyms, related categories,
+   informal names, materials, use cases"
+
+  "USPA Polo T-Shirt" → "polo collar, collared shirt, men's top,
+   cotton tee, everyday wear, smart casual, USPA brand..."
+        ↓
+[Worker 2: Embedding Service]
+  Embed: title + body + enrichment text
+  Store 384-dim vector in search_entities.embedding
+        ↓
+[Worker 3: Index Writer]
+  UPSERT into search_entities (match on project_id + source_id)
+  Update search_text tsvector
+  Increment version, update updated_at
+</pre>
+
+<h2>8.3 Why BullMQ (Not Synchronous Processing)</h2>
+<pre>
+Without queue (synchronous):
+  POST /ingest (1000 products)
+  → enrich 1000 × 150ms = 150 seconds
+  → embed 1000 × 100ms = 100 seconds
+  → HTTP timeout after 30 seconds ← broken
+
+With BullMQ queue (async):
+  POST /ingest → queue 1000 jobs → return 200 OK immediately (~100ms)
+  → 5 workers process in background
+  → 1000 jobs complete in ~15 minutes
+  → Client gets webhook/status endpoint for progress
+</pre>
+
+<h2>8.4 Delta Sync (Incremental Updates)</h2>
+<pre>
+To avoid re-embedding unchanged products:
+  Store content_hash = SHA256(title + body + metadata) per record
+  On ingest: compute hash → compare → if same, skip embedding
+  Only re-embed when content actually changed
+  → Saves 80–90% of embedding API cost on scheduled syncs
+</pre>
+
+<!-- ============================================================ -->
+<div class="page-break"></div>
+<h1 id="s9">9. The Learning Flywheel</h1>
+
+<h2>9.1 The Core Concept</h2>
+<pre>
+Users search
+  → You log what they clicked / bought / ignored
+  → Data reveals what "good results" means for each query
+  → Use it to improve ranking
+  → Better results → more engagement → more data
+  → Repeat (forever)
+</pre>
+<p>Klevu's 10 billion query advantage is just this flywheel running for years. You can build the same flywheel from day one.</p>
+
+<h2>9.2 Layer 1 — Implicit Feedback (Free, Automatic)</h2>
+<table>
+  <tr><th>Event</th><th>Signal</th></tr>
+  <tr><td>User clicks result #1</td><td>Result #1 was relevant</td></tr>
+  <tr><td>User clicks result #5, ignores #1–4</td><td>Results #1–4 were worse</td></tr>
+  <tr><td>User searches → immediately searches again</td><td>First search failed</td></tr>
+  <tr><td>User searches → clicks → purchases</td><td>Strongest possible relevance signal</td></tr>
+  <tr><td>Query returns 0 results</td><td>Catalog gap or parsing failure</td></tr>
+  <tr><td>User reformulates query</td><td>Results weren't satisfying</td></tr>
+</table>
+
+<h2>9.3 Layer 2 — Human Annotation (Jumpstart)</h2>
+<p>Rate query-result pairs on 0–3 scale (Bad / Fair / Good / Perfect). This is how Google and Amazon do it — called "judgment lists." Maps directly to NDCG (Normalized Discounted Cumulative Gain) — the standard search quality metric.</p>
+<table>
+  <tr><th>Volume</th><th>What You Can Do</th></tr>
+  <tr><td>50–100 queries</td><td>Measure baseline NDCG score</td></tr>
+  <tr><td>300–500 queries</td><td>Train a basic LTR model</td></tr>
+  <tr><td>1,000+ queries</td><td>Meaningful improvement over RRF</td></tr>
+</table>
+
+<h2>9.4 Layer 3A — Auto-Generated Synonyms</h2>
+<pre>
+SELECT e.query_raw, s.title, COUNT(*) as clicks
+FROM search_clicks c
+JOIN search_events e ON e.id = c.event_id
+JOIN search_entities s ON s.source_id = c.source_id
+GROUP BY e.query_raw, s.title
+HAVING COUNT(*) > 10
+
+→ High-CTR (query → product) pairs reveal semantic relationships
+→ "drape" consistently → "curtain" products → auto-add drape=curtain synonym
+→ No training data needed — just a SQL query on your click logs
+</pre>
+
+<h2>9.5 Layer 3B — Learning to Rank Training</h2>
+<pre>
+Monthly batch process:
+  1. Extract feature vectors from search_clicks + search_events
+  2. Labels: clicked=2, purchased=3, shown but ignored=0
+  3. Train LightGBM ranker on (features, labels, query groups)
+  4. Deploy new model → replace RRF weights
+  5. Measure NDCG improvement → commit or rollback
+</pre>
+
+<h2>9.6 Layer 3C — Embedding Fine-Tuning</h2>
+<pre>
+Quarterly batch process:
+  1. Build triplets from click data:
+     (query, clicked_product_text, non_clicked_product_text)
+  2. Fine-tune all-MiniLM-L6-v2 with triplet loss
+  3. Re-embed entire catalog with new model
+  4. HNSW index rebuilt on new embeddings
+
+After fine-tuning: model understands YOUR domain
+  "uspa" is close to USPA product vectors (not other brands)
+  "drape" is close to "curtain" vectors (learned from your users)
+</pre>
+
+<h2>9.7 The Evolutionary Timeline</h2>
+<table>
+  <tr><th>Month</th><th>Action</th><th>Outcome</th></tr>
+  <tr><td>0–1</td><td>Build search_events + search_clicks tables. Annotation tool.</td><td>Data collection begins</td></tr>
+  <tr><td>1–2</td><td>Annotate 200 queries. Measure baseline NDCG.</td><td>Baseline quality established</td></tr>
+  <tr><td>2–3</td><td>Run synonym SQL weekly. Train first LTR model.</td><td>Auto-synonyms, better ranking</td></tr>
+  <tr><td>3–6</td><td>Fine-tune embedding model. A/B test LTR vs RRF.</td><td>Domain-specific semantic understanding</td></tr>
+  <tr><td>6+</td><td>Monthly LTR retrains. Quarterly embedding fine-tunes.</td><td>Continuously improving system</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<div class="page-break"></div>
+<h1 id="s10">10. Technology Stack — What Is Actually Needed</h1>
+
+<h2>10.1 The 7 Infrastructure Problems</h2>
+<table>
+  <tr><th>Problem</th><th>Best Tool Now</th><th>Best Tool at Scale</th></tr>
+  <tr><td>Search Index</td><td>PostgreSQL + pgvector (existing)</td><td>Elasticsearch or Typesense</td></tr>
+  <tr><td>Embeddings</td><td>OpenAI text-embedding-3-small</td><td>Self-hosted ONNX (fine-tuned)</td></tr>
+  <tr><td>NLP / Query Parser</td><td>Claude Haiku + Redis cache</td><td>Custom NER model</td></tr>
+  <tr><td>Re-ranking</td><td>Cohere Rerank API</td><td>LightGBM LTR</td></tr>
+  <tr><td>Ingestion Pipeline</td><td>BullMQ + Redis + node-cron</td><td>+ Kafka for real-time at scale</td></tr>
+  <tr><td>Cache Layer</td><td>Redis (Upstash serverless)</td><td>Same (Redis is already enterprise-grade)</td></tr>
+  <tr><td>Analytics Store</td><td>PostgreSQL</td><td>ClickHouse</td></tr>
+</table>
+
+<h2>10.2 Why Node.js + Fastify Is Correct</h2>
+<p>The search API workload is <strong>100% I/O-bound</strong>: every step waits on network calls (Redis, Claude Haiku, OpenAI, DB, Cohere). The CPU is idle almost the entire time.</p>
+<p>Node.js was designed for high-concurrency I/O-bound workloads. Its event loop manages thousands of simultaneous requests all waiting on different I/O without blocking. The 3 parallel search branches are a natural fit for <code>Promise.all()</code>.</p>
+<table>
+  <tr><th>Alternative</th><th>When It Would Be Better</th><th>Verdict for This Project</th></tr>
+  <tr><td>Python + FastAPI</td><td>Running ML models inside the same API process</td><td>Use if self-hosting embedding/LTR in same process</td></tr>
+  <tr><td>Go + Gin</td><td>Need 50k+ req/sec, pure performance</td><td>Overkill; poor ML ecosystem integration</td></tr>
+  <tr><td>Java + Spring Boot</td><td>Enterprise environments with existing Java stack</td><td>No advantage here</td></tr>
+</table>
+<p><strong>Fastify specifically:</strong> 5–7× more requests/second than Express on the same hardware. Built-in JSON schema validation. Plugin architecture matches auth/db plugin pattern.</p>
+
+<h2>10.3 pgvector vs Elasticsearch — Core Difference</h2>
+<table>
+  <tr><th>Capability</th><th>pgvector</th><th>Elasticsearch</th></tr>
+  <tr><td>Philosophy</td><td>Relational DB with vector extension</td><td>Purpose-built search engine (Lucene)</td></tr>
+  <tr><td>BM25 keyword search</td><td>Good (tsvector)</td><td>Excellent (tunable k1/b, field boosting)</td></tr>
+  <tr><td>Vector / semantic search</td><td>Good (HNSW)</td><td>Good (also HNSW) — roughly equal</td></tr>
+  <tr><td>Faceted navigation</td><td>Slow at scale (GROUP BY queries)</td><td>Excellent (purpose-built aggregations)</td></tr>
+  <tr><td>Horizontal scaling</td><td>Limited (read replicas)</td><td>Native distributed sharding</td></tr>
+  <tr><td>Synonym management</td><td>Application-level only</td><td>Index-time and query-time synonym filters</td></tr>
+  <tr><td>Operational complexity</td><td>Zero (already in Supabase)</td><td>Separate system, JVM tuning required</td></tr>
+  <tr><td>Scale limit</td><td>~1M–10M rows per tenant</td><td>Billions of documents</td></tr>
+</table>
+<div class="callout-green">
+  <strong>Decision rule:</strong> Stay with pgvector until catalog exceeds 50k products per tenant OR search latency exceeds 200ms. Then migrate to Elasticsearch or Typesense.
+</div>
+
+<h2>10.4 What to Cache in Redis</h2>
+<table>
+  <tr><th>What</th><th>Redis Key</th><th>TTL</th><th>Saves</th></tr>
+  <tr><td>Query embeddings</td><td>embed:{hash(query)}</td><td>24h</td><td>~300ms HF API call</td></tr>
+  <tr><td>LLM parsed intent</td><td>parse:{hash(query)}</td><td>7 days</td><td>~150ms Claude call</td></tr>
+  <tr><td>Full search results</td><td>results:{project}:{fingerprint}</td><td>5 min</td><td>Entire search pipeline</td></tr>
+  <tr><td>Synonyms table</td><td>synonyms:{project_id}</td><td>1h</td><td>DB lookup</td></tr>
+  <tr><td>Merchandising rules</td><td>rules:{project_id}</td><td>15 min</td><td>DB lookup</td></tr>
+  <tr><td>CTR per query-product</td><td>ctr:{project}:{query}:{source_id}</td><td>1h</td><td>Analytics query</td></tr>
+</table>
+
+<h2>10.5 Embedding Provider Comparison</h2>
+<table>
+  <tr><th>Provider</th><th>Latency</th><th>Cold Start</th><th>Cost</th><th>Verdict</th></tr>
+  <tr><td>Hugging Face free tier (current)</td><td>200–600ms</td><td>10–30 seconds</td><td>Free</td><td>Unacceptable for production</td></tr>
+  <tr><td><strong>OpenAI text-embedding-3-small</strong></td><td>50–100ms</td><td>None</td><td>~$0.00002/1k tokens</td><td><strong>Best for now</strong></td></tr>
+  <tr><td>Cohere embed-v3</td><td>50–100ms</td><td>None</td><td>Similar to OpenAI</td><td>Good alternative</td></tr>
+  <tr><td>Self-hosted ONNX</td><td>5–20ms</td><td>None</td><td>Compute only</td><td>Best at scale + enables fine-tuning</td></tr>
+</table>
+
+<h2>10.6 Latency Analysis — The HF Bottleneck</h2>
+<p>The embedding call happens <strong>sequentially before</strong> the 3 DB queries:</p>
+<pre>
+const embedding = await resolveQueryEmbedding(...);  // HF call BLOCKS here
+const [keyword, fuzzy, semantic] = await Promise.all([...]); // DB starts AFTER
+</pre>
+<table>
+  <tr><th>Scenario</th><th>Total Latency</th></tr>
+  <tr><td>Client sends pre-computed query_embedding</td><td>~40–80ms</td></tr>
+  <tr><td>OpenAI embedding (warm, always)</td><td>~120–180ms</td></tr>
+  <tr><td>HF API warm</td><td>~300–700ms</td></tr>
+  <tr><td>HF API cold (free tier idle &gt;15 min)</td><td>10–30 seconds</td></tr>
+</table>
+<p><strong>Fix:</strong> The API already accepts <code>query_embedding</code> in the request body — if the client SDK pre-computes and sends it, the HF call is skipped entirely.</p>
+
+<!-- ============================================================ -->
+<div class="page-break"></div>
+<h1 id="s11">11. How Klevu Works — End to End</h1>
+
+<h2>11.1 What Klevu Actually Is</h2>
+<p>Klevu is a SaaS search platform built on <strong>Apache Solr</strong> (not a vector database). Hosted on AWS/OVH/Google Cloud. Trained on ~10 billion real e-commerce search queries across 40+ industry domains and 30+ languages.</p>
+
+<h2>11.2 Klevu's Core Insight — Catalog Enrichment, Not Smart Query Parsing</h2>
+<div class="callout">
+  <strong>The common misconception:</strong> People assume Klevu has a super-smart query parser.<br><br>
+  <strong>The reality:</strong> Klevu's intelligence lives in catalog enrichment at index time, not in query parsing at search time.
+</div>
+<pre>
+At INDEX time (when product is ingested):
+  "Red Curtain" product
+    → NLP extracts: noun=curtain, adjective=red, category=home_decor
+    → Injects synonyms: curtain → drape, blind, window treatment, shade
+    → Adds semantic enrichment: home decor, window covering, fabric panel...
+    → Stores enriched version in Solr index
+
+At QUERY time (when user searches "drape"):
+  "drape" → fuzzy match → hits enriched index → finds "Red Curtain"
+  (simple, fast — no LLM at query time)
+</pre>
+<p><strong>Klevu's query processing at runtime is surprisingly simple:</strong></p>
+<ul>
+  <li>Levenshtein spell correction (rule-based, not ML)</li>
+  <li>Query decomposition into noun + attributes + price (rule-based)</li>
+  <li>Synonym expansion via synonym table lookup</li>
+  <li>BM25 search in enriched Solr index</li>
+  <li>Behavioral re-ranking from click/purchase signals</li>
+</ul>
+
+<h2>11.3 Klevu's Real Moat — Behavioral Re-Ranking</h2>
+<p>The thing that makes Klevu results feel "smart" is not NLP — it is years of accumulated click and purchase data per merchant. After 2–4 weeks of traffic, products that get consistently clicked for a query rank higher, regardless of semantic similarity.</p>
+
+<h2>11.4 Klevu Setup Process (Step by Step)</h2>
+<table>
+  <tr><th>Step</th><th>Action</th><th>Duration</th></tr>
+  <tr><td>1</td><td>Sign up — self-serve (Shopify) or sales demo call (custom platform). Get Merchant ID + API Key + Search Endpoint URL. Cost: $500–$2000/month</td><td>Day 1</td></tr>
+  <tr><td>2</td><td>Send product data via: Platform plugin (Shopify/Magento), XML/JSON feed URL, or Indexing API. Klevu enriches and indexes (minutes to hours)</td><td>Day 1–2</td></tr>
+  <tr><td>3</td><td>Add Klevu JavaScript to website. Drop web components into HTML. Full UI: autocomplete, results, facets, analytics all handled automatically</td><td>Day 2–3</td></tr>
+  <tr><td>4</td><td>Configure in Merchant Center dashboard: synonyms, boosting rules, pinning, banners, redirects, zero-result query fixes</td><td>Day 3–5</td></tr>
+  <tr><td>5</td><td>Go live. Analytics collection starts automatically. Behavioral model begins learning from real user data</td><td>Day 5–7</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<div class="page-break"></div>
+<h1 id="s12">12. Klevu vs This Project — Full Gap Analysis</h1>
+
+<table>
+  <tr><th>Feature</th><th>Priority</th><th>Effort</th><th>Klevu Has It</th><th>You Have It</th></tr>
+  <tr><td>Hybrid search (keyword + fuzzy + semantic)</td><td>Core</td><td>—</td><td>✅</td><td>✅ Built</td></tr>
+  <tr><td>Multi-tenant isolation</td><td>Core</td><td>—</td><td>✅</td><td>✅ Built</td></tr>
+  <tr><td>API key authentication</td><td>Core</td><td>—</td><td>✅</td><td>✅ Built</td></tr>
+  <tr><td>Feed/catalog ingestion pipeline</td><td>Critical</td><td>1 week</td><td>✅</td><td>❌ Missing</td></tr>
+  <tr><td>Embedding cache (Redis)</td><td>Critical</td><td>2 days</td><td>✅</td><td>❌ Missing</td></tr>
+  <tr><td>LLM query correction</td><td>High</td><td>2 days</td><td>✅ (trained model)</td><td>❌ Missing</td></tr>
+  <tr><td>Synonyms engine</td><td>High</td><td>2 days</td><td>✅</td><td>❌ Missing</td></tr>
+  <tr><td>Analytics event logging</td><td>High</td><td>2 days</td><td>✅</td><td>❌ Missing</td></tr>
+  <tr><td>Cross-encoder re-ranking</td><td>High</td><td>3 days</td><td>✅</td><td>❌ Missing</td></tr>
+  <tr><td>Autocomplete / typeahead</td><td>High</td><td>3 days</td><td>✅</td><td>❌ Missing</td></tr>
+  <tr><td>Dynamic faceted navigation</td><td>Medium</td><td>3 days</td><td>✅</td><td>❌ Missing</td></tr>
+  <tr><td>Catalog enrichment at ingest</td><td>Medium</td><td>3 days</td><td>✅ (NLP pipeline)</td><td>❌ Missing</td></tr>
+  <tr><td>Merchandising rules engine</td><td>Medium</td><td>1 week</td><td>✅</td><td>❌ Missing</td></tr>
+  <tr><td>JS SDK / search widget</td><td>Medium</td><td>2 weeks</td><td>✅</td><td>❌ Missing</td></tr>
+  <tr><td>Admin dashboard</td><td>Medium</td><td>2 weeks</td><td>✅</td><td>❌ Missing</td></tr>
+  <tr><td>Rate limiting</td><td>Medium</td><td>1 day</td><td>✅</td><td>❌ Missing</td></tr>
+  <tr><td>LTR model (behavioral)</td><td>Long-term</td><td>Month 3+</td><td>✅</td><td>❌ Not yet</td></tr>
+  <tr><td>Personalization</td><td>Long-term</td><td>Month 6+</td><td>✅</td><td>❌ Not yet</td></tr>
+</table>
+
+<h2>12.1 How to Compete With Klevu</h2>
+<div class="callout-green">
+  <strong>Key strategy:</strong> Klevu's 10B query training data gives them a general e-commerce advantage. Your fine-tuned model trained specifically on marine products / fashion / your vertical will <strong>outperform Klevu in that specific niche</strong> because Klevu's model is generalized. Go deeper in the vertical, not broader.
+</div>
+
+<!-- ============================================================ -->
+<div class="page-break"></div>
+<h1 id="s13">13. Iterative Roadmap to Industry Standard</h1>
+
+<h2>Tier 1 — Functional MVP (Month 1–2)</h2>
+<p><em>Goal: A working, testable search engine a client can actually use.</em></p>
+<table>
+  <tr><th>#</th><th>Task</th><th>Effort</th><th>Why First</th></tr>
+  <tr><td>1</td><td>Build /ingest endpoint + BullMQ worker + async embedding</td><td>1 week</td><td>Without this, no data enters the engine</td></tr>
+  <tr><td>2</td><td>Add Redis cache (Upstash): query embeddings, LLM results</td><td>2 days</td><td>Eliminates HF cold start problem</td></tr>
+  <tr><td>3</td><td>Switch embedding to OpenAI text-embedding-3-small</td><td>1 day</td><td>No cold starts, consistent sub-100ms</td></tr>
+  <tr><td>4</td><td>Verify HNSW index exists on embedding column in Supabase</td><td>2 hours</td><td>Without it, semantic search does sequential scan</td></tr>
+  <tr><td>5</td><td>Create search_events + search_clicks migrations</td><td>1 day</td><td>Analytics data collection must start early</td></tr>
+  <tr><td>6</td><td>Log search events (fire-and-forget after response)</td><td>1 day</td><td>Every day without this = lost training data</td></tr>
+  <tr><td>7</td><td>Add Behavioral score boosts (promotions, stock, delivery)</td><td>1 day</td><td>Immediate ranking improvement, no data needed</td></tr>
+  <tr><td>8</td><td>Add rate limiter (@fastify/rate-limit)</td><td>2 hours</td><td>Prevent abuse before going to any client</td></tr>
+</table>
+<p><strong>Outcome:</strong> A production-capable search API. Clients can ingest products and get search results. Foundation for everything else.</p>
+
+<h2>Tier 2 — Production Ready (Month 2–4)</h2>
+<p><em>Goal: Match Klevu's core search quality features.</em></p>
+<table>
+  <tr><th>#</th><th>Task</th><th>Effort</th><th>Impact</th></tr>
+  <tr><td>1</td><td>Add LLM query parser (Claude Haiku) with Redis cache</td><td>3 days</td><td>Handles typos and complex queries</td></tr>
+  <tr><td>2</td><td>Add Intent Canonicalizer (deterministic fingerprint + cache)</td><td>2 days</td><td>Same intent = same cache hit = faster responses</td></tr>
+  <tr><td>3</td><td>Add Catalog Enricher to ingestion worker</td><td>2 days</td><td>Richer product vectors → better semantic search</td></tr>
+  <tr><td>4</td><td>Integrate Cohere Rerank API</td><td>2 days</td><td>Dramatically more accurate final rankings</td></tr>
+  <tr><td>5</td><td>Build synonyms table + query expansion step</td><td>2 days</td><td>"drape" finds "curtain" products</td></tr>
+  <tr><td>6</td><td>Build /suggest endpoint (autocomplete)</td><td>3 days</td><td>Core UX feature — search as you type</td></tr>
+  <tr><td>7</td><td>Build /facets endpoint (dynamic filter counts)</td><td>3 days</td><td>Clients need filter UIs for their users</td></tr>
+  <tr><td>8</td><td>Build merchandising rules table + engine</td><td>1 week</td><td>Merchants need to control their results</td></tr>
+  <tr><td>9</td><td>Build basic JS SDK (search + autocomplete + analytics events)</td><td>2 weeks</td><td>Clients need a drop-in frontend</td></tr>
+</table>
+<p><strong>Outcome:</strong> Feature parity with Klevu's core search. A client paying Klevu $1,000/month could switch to this.</p>
+
+<h2>Tier 3 — Intelligent Search (Month 4–8)</h2>
+<p><em>Goal: Build the learning flywheel that makes search improve over time.</em></p>
+<table>
+  <tr><th>#</th><th>Task</th><th>Effort</th><th>Impact</th></tr>
+  <tr><td>1</td><td>Build annotation tool (admin UI for rating query-result pairs)</td><td>1 week</td><td>Manual training data for LTR</td></tr>
+  <tr><td>2</td><td>Run weekly synonym extraction SQL from click data</td><td>1 day</td><td>Auto-discovers domain synonyms</td></tr>
+  <tr><td>3</td><td>Train first LightGBM LTR model on annotated data</td><td>1 week</td><td>Learned ranking replaces equal-weight RRF</td></tr>
+  <tr><td>4</td><td>A/B test: LTR model vs RRF baseline (measure NDCG)</td><td>1 week</td><td>Validates improvement before full rollout</td></tr>
+  <tr><td>5</td><td>Build analytics dashboard (zero-result queries, CTR, trending)</td><td>2 weeks</td><td>Visibility into search quality</td></tr>
+  <tr><td>6</td><td>Add behavioral features to LTR (CTR per query-product pair)</td><td>1 week</td><td>Real user preferences start driving ranking</td></tr>
+  <tr><td>7</td><td>Fine-tune embedding model on domain click data</td><td>2 weeks</td><td>Semantic search becomes domain-aware</td></tr>
+  <tr><td>8</td><td>Deploy self-hosted ONNX model (replace HF/OpenAI)</td><td>1 week</td><td>5–20ms embedding latency, no API cost</td></tr>
+</table>
+<p><strong>Outcome:</strong> A search engine that improves automatically from user behavior. This is the core Klevu advantage — now yours.</p>
+
+<h2>Tier 4 — Klevu Parity and Beyond (Month 8–18)</h2>
+<p><em>Goal: Match or exceed Klevu on all dimensions, including building your own vertical advantage.</em></p>
+<table>
+  <tr><th>Task</th><th>What It Adds</th></tr>
+  <tr><td>Migrate search index to Elasticsearch or Typesense</td><td>Better BM25, native facets, horizontal scale, synonym index management</td></tr>
+  <tr><td>Train custom NER model on accumulated query logs</td><td>Replace Claude Haiku with 5ms inference, no per-query API cost</td></tr>
+  <tr><td>Build HyDE pipeline (Hypothetical Document Embedding)</td><td>Best-in-class semantic search for complex natural language queries</td></tr>
+  <tr><td>Multi-query embedding for ambiguous queries</td><td>Search "radius" instead of single point — better recall</td></tr>
+  <tr><td>Exploration vs exploitation (epsilon-greedy)</td><td>New products get exposure; prevents rich-get-richer problem</td></tr>
+  <tr><td>ClickHouse for analytics</td><td>100× faster for time-series aggregations at scale</td></tr>
+  <tr><td>Add Kafka for real-time feed sync</td><td>Sub-second product updates across hundreds of tenants</td></tr>
+  <tr><td>Build multi-tenant admin dashboard</td><td>Each merchant configures synonyms, rules, and views analytics independently</td></tr>
+  <tr><td>Personalization (session-based, then user-based)</td><td>Results adapt to individual user behavior</td></tr>
+</table>
+<p><strong>Outcome:</strong> A search platform that outperforms Klevu in its target verticals because of deeper domain specialization, while matching it on all general capabilities.</p>
+
+<h2>13.1 The One-Line Rule for Each Decision</h2>
+<table>
+  <tr><th>Decision</th><th>Rule</th></tr>
+  <tr><td>When to switch from pgvector to Elasticsearch</td><td>When catalog exceeds 50k products/tenant OR search latency exceeds 200ms consistently</td></tr>
+  <tr><td>When to drop HF and use OpenAI embeddings</td><td>Before going to any production client — cold starts are unacceptable</td></tr>
+  <tr><td>When to build LTR vs use Cohere Rerank</td><td>When you have 1,000+ clicks per month — before that, Cohere is better</td></tr>
+  <tr><td>When to train custom NER vs use Claude Haiku</td><td>When query parsing costs exceed $500/month AND you have 5,000+ annotated queries</td></tr>
+  <tr><td>When to switch from Postgres to ClickHouse for analytics</td><td>When analytics queries take more than 2 seconds — typically at 10M+ events</td></tr>
+  <tr><td>When to invest in personalization</td><td>When you have 6+ months of click data and at least one high-traffic merchant</td></tr>
+</table>
+
+<hr style="border: 2px solid #1a3a6b; margin: 40px 0;">
+<p style="text-align:center; color:#999; font-size:9pt;">
+  AI Search Engine — Complete Technical Guide<br>
+  Discussions: April 27–30, 2026<br>
+  Project: d:\DevdattRupapara\AI Search Engine
+</p>
+
+</body>
+</html>

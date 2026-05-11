@@ -1,0 +1,11 @@
+{
+  "name": "@redefinesearch/search-sdk",
+  "version": "1.0.0",
+  "description": "SDK for the AI Search Engine",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./browser": "./browser.js"
+  },
+  "license": "MIT"
+}

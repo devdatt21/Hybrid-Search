@@ -1,0 +1,137 @@
+CREATE TABLE search_entities (
+    id                    	UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id   	TEXT NOT NULL,         	 -- tenant fence + partition key
+    entity_type 	TEXT NOT NULL,          -- 'product', 'patient', 'contract'
+    title        	TEXT NOT NULL,          -- short human label
+    body         	TEXT,                   	-- long-form content
+    search_text  TSVECTOR GENERATED ALWAYS AS (
+                   to_tsvector('english', coalesce(title,'') || ' ' || coalesce(body,''))
+                 ) STORED,             		 -- auto-computed, keyword index
+    embedding    vector(1536),           	-- semantic brain, HNSW index
+    metadata     JSONB DEFAULT '{}',     -- filterable black box
+    source_id    	TEXT NOT NULL,          -- original record ID from client's DB
+    created_at   TIMESTAMPTZ DEFAULT now()
+) PARTITION BY LIST (project_id);
+
+
+
+-- Parent shell — no data lives here
+CREATE TABLE search_entities (...) PARTITION BY LIST (project_id);
+
+-- Each client gets one physical table
+CREATE TABLE search_entities_ec_imtra
+    PARTITION OF search_entities
+    FOR VALUES IN ('ec_imtra');
+
+CREATE TABLE search_entities_hc_apollo
+    PARTITION OF search_entities
+    FOR VALUES IN ('hc_apollo');
+
+
+ALTER TABLE search_entities ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY tenant_isolation ON search_entities
+    USING (project_id = current_setting('app.current_project_id'));
+
+~~~~~~~~~~~~~~~~~~~~~for RSL~~~~~~~~~~~~~~~~~~~~~
+
+CREATE ROLE project_ec_imtra;
+
+GRANT SELECT ON search_entities_ec_imtra TO project_ec_imtra;
+
+~~~~~~~~~~~~~~~~~~~~~index on metadata~~~~~~~~~~~~~~~~~~~~~
+CREATE INDEX ON search_entities_ec_imtra
+    USING GIN (metadata jsonb_path_ops);
+
+~~~~~~~~~~~~~~~~~~~~~define metadata per project~~~~~~~~~~~~~~~~~~~~~
+CREATE TABLE metadata_schema (
+    project_id    TEXT NOT NULL,
+    field_key     TEXT NOT NULL,       -- 'price', 'department', 'brand'
+    field_type    TEXT NOT NULL,       -- 'numeric', 'text', 'boolean', 'array'
+    is_filterable BOOLEAN DEFAULT true,
+    is_facetable  BOOLEAN DEFAULT false,
+    display_label TEXT,
+    PRIMARY KEY (project_id, field_key)
+);
+
+
+CREATE TABLE ingestion_mappings (
+    project_id        TEXT NOT NULL,
+    source_field      TEXT NOT NULL,   -- client's field name e.g. 'product_name'
+    target            TEXT NOT NULL,   -- 'title', 'body', 'metadata', 'skip'
+    metadata_key      TEXT,            -- if target='metadata', what key to use
+    transform         TEXT,            -- 'strip_html', 'lowercase', 'truncate_500'
+    is_search_content BOOLEAN DEFAULT false,  -- include in text we embed?
+    PRIMARY KEY (project_id, source_field)
+);
+
+~~~~~~~~~~~~~~~~~~~~~search analytics~~~~~~~~~~~~~~~~~~~~~
+
+-- One row per search query
+CREATE TABLE search_events (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id      TEXT NOT NULL,
+    session_id      TEXT,
+    user_id         TEXT,
+    query_raw       TEXT NOT NULL,       -- exactly what the user typed
+    query_parsed    JSONB,               -- extracted intent + filters
+    result_count    INT DEFAULT 0,       -- 0 = zero-result query
+    top_result_ids  TEXT[],              -- source_ids of top 5 shown
+    filters_applied JSONB,
+    latency_ms      INT,
+    created_at      TIMESTAMPTZ DEFAULT now()
+) PARTITION BY LIST (project_id);
+
+-- One row per result click
+CREATE TABLE search_clicks (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id  TEXT NOT NULL,
+    event_id    UUID REFERENCES search_events(id),
+    source_id   TEXT NOT NULL,
+    click_rank  INT NOT NULL,    -- was it result #1 or result #8?
+    session_id  TEXT,
+    created_at  TIMESTAMPTZ DEFAULT now()
+) PARTITION BY LIST (project_id);
+
+
+~~~~~~~~~~~~~~~~~~end to end flow~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. Onboarding
+   provision_project('ec_imtra')
+       → creates search_entities_ec_imtra (physical partition)
+       → creates HNSW index, GIN indexes
+       → creates search_events_ec_imtra partition
+   
+   INSERT INTO metadata_schema → registers price, brand, sku, in_stock
+   INSERT INTO ingestion_mappings → maps product_name→title, description→body, etc.
+
+2. Ingestion
+   Imtra sends raw product JSON to /ingest
+       → middleware injects project_id from API key
+       → mapper normalizes fields
+       → job queued asynchronously
+       → worker: sanitize → embed → L2 normalize → bulk upsert
+       → ANALYZE runs after bulk load
+
+3. Search — user types "Sony wireless headphones under ₹15000"
+   Frontend reads metadata_schema → renders price slider, brand filter
+   User sets price ≤ 15000, brand = Sony
+   Backend receives structured filters + search text
+   
+   Set app.current_project_id = 'ec_imtra'  ← RLS
+   Partition pruner → only touches search_entities_ec_imtra
+   Vector branch: embedding <=> query_vector < 0.5, ranked by cosine distance
+   Keyword branch: search_text @@ 'wireless & headphones', ranked by ts_rank
+   Both filtered by: price < 15000 AND brand = 'sony' AND in_stock = true
+   RRF fusion with project weights → ranked results
+   source_ids → fetch full products from Imtra's products table
+   Response returned in <50ms
+
+4. Analytics (async, never blocks search)
+   INSERT INTO search_events_ec_imtra (query, result_count, latency, filters)
+   User clicks result #3 → INSERT INTO search_clicks (event_id, source_id, rank=3)
+
+5. Health monitoring (hourly)
+   EXPLAIN ANALYZE on each partition → check HNSW and GIN indexes active
+   Aggregate search_events → flag zero-result queries → alert merchandising team
+   CTR analysis → identify low-performing queries → tune weights

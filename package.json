@@ -1,0 +1,32 @@
+{
+  "name": "ai-search-engine",
+  "version": "1.0.0",
+  "description": "Fastify foundation for an AI search engine project.",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "db:check": "node src/scripts/check-db.js",
+    "db:migrate": "node src/scripts/migrate.js",
+    "embeddings:backfill": "node src/scripts/backfill-embeddings.js",
+    "project:create": "node src/scripts/create-project.js",
+    "project:rotate-key": "node src/scripts/rotate-project-key.js",
+    "project:manage-domains": "node src/scripts/manage-domains.js",
+    "test": "node --test"
+  },
+  "keywords": [
+    "fastify",
+    "ai",
+    "search-engine"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@fastify/cors": "^11.2.0",
+    "@fastify/rate-limit": "^10.3.0",
+    "@fastify/static": "^9.1.3",
+    "dotenv": "^17.4.2",
+    "fastify": "^5.8.5",
+    "pg": "^8.20.0"
+  }
+}

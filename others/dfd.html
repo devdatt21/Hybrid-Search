@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Search Engine — DFD Architecture</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --bg2: #0f1525;
+    --bg3: #161d30;
+    --border: rgba(255,255,255,0.08);
+    --border2: rgba(255,255,255,0.14);
+    --text: #e8eaf0;
+    --muted: #6b7280;
+    --dim: #3d4560;
+
+    --teal:   #1adfb0;
+    --teal-d: #0f8a6e;
+    --teal-bg: rgba(26,223,176,0.08);
+    --coral:  #ff6b6b;
+    --coral-d:#a33a3a;
+    --coral-bg: rgba(255,107,107,0.08);
+    --purple: #9b8ff7;
+    --purple-d:#5a4db0;
+    --purple-bg: rgba(155,143,247,0.08);
+    --amber:  #f5a623;
+    --amber-d:#9c6a10;
+    --amber-bg: rgba(245,166,35,0.08);
+    --blue:   #4da6ff;
+    --blue-d: #1a5fa8;
+    --blue-bg: rgba(77,166,255,0.08);
+    --green:  #5dd88a;
+    --green-d:#2a7a4a;
+    --green-bg: rgba(93,216,138,0.08);
+    --pink:   #f472b6;
+    --pink-bg: rgba(244,114,182,0.08);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    padding: 0 0 80px;
+  }
+
+  /* ── TOP NAV ── */
+  .nav {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(10,14,26,0.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 32px;
+    display: flex;
+    align-items: center;
+    gap: 0;
+  }
+  .nav-title {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--teal);
+    padding: 18px 0;
+    margin-right: 40px;
+    white-space: nowrap;
+  }
+  .tab-group {
+    display: flex;
+    gap: 0;
+  }
+  .tab {
+    padding: 18px 28px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all 0.2s;
+    white-space: nowrap;
+    user-select: none;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active {
+    color: var(--teal);
+    border-bottom-color: var(--teal);
+  }
+  .tab-badge {
+    display: inline-block;
+    margin-left: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    font-weight: 700;
+    padding: 2px 5px;
+    border-radius: 3px;
+    background: var(--teal-bg);
+    color: var(--teal);
+    vertical-align: middle;
+  }
+
+  /* ── LEVEL PANELS ── */
+  .level { display: none; padding: 48px 32px 0; }
+  .level.active { display: block; }
+
+  .level-header {
+    margin-bottom: 40px;
+  }
+  .level-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--teal);
+    margin-bottom: 8px;
+  }
+  .level-title {
+    font-size: 28px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 6px;
+    letter-spacing: -0.02em;
+  }
+  .level-desc {
+    font-size: 14px;
+    color: var(--muted);
+    font-weight: 300;
+    max-width: 640px;
+    line-height: 1.6;
+  }
+
+  /* ── DFD CANVAS ── */
+  .dfd-canvas {
+    width: 100%;
+    overflow-x: auto;
+    padding-bottom: 16px;
+  }
+  .dfd-inner {
+    min-width: 800px;
+    position: relative;
+  }
+
+  /* ── NODES ── */
+  .node {
+    position: absolute;
+    border-radius: 10px;
+    border: 1px solid;
+    padding: 12px 16px;
+    cursor: default;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .node:hover {
+    transform: translateY(-2px);
+    z-index: 10;
+  }
+  .node-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-bottom: 3px;
+  }
+  .node-sub {
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.4;
+    opacity: 0.75;
+  }
+  .node-sub span {
+    display: block;
+  }
+
+  /* color variants */
+  .n-teal   { background: var(--teal-bg);   border-color: var(--teal-d);   box-shadow: 0 0 20px rgba(26,223,176,0.06); }
+  .n-teal   .node-label { color: var(--teal); }
+  .n-coral  { background: var(--coral-bg);  border-color: var(--coral-d);  box-shadow: 0 0 20px rgba(255,107,107,0.06); }
+  .n-coral  .node-label { color: var(--coral); }
+  .n-purple { background: var(--purple-bg); border-color: var(--purple-d); box-shadow: 0 0 20px rgba(155,143,247,0.06); }
+  .n-purple .node-label { color: var(--purple); }
+  .n-amber  { background: var(--amber-bg);  border-color: var(--amber-d);  box-shadow: 0 0 20px rgba(245,166,35,0.06); }
+  .n-amber  .node-label { color: var(--amber); }
+  .n-blue   { background: var(--blue-bg);   border-color: var(--blue-d);   box-shadow: 0 0 20px rgba(77,166,255,0.06); }
+  .n-blue   .node-label { color: var(--blue); }
+  .n-green  { background: var(--green-bg);  border-color: var(--green-d);  box-shadow: 0 0 20px rgba(93,216,138,0.06); }
+  .n-green  .node-label { color: var(--green); }
+  .n-gray   { background: rgba(255,255,255,0.03); border-color: var(--dim); }
+  .n-gray   .node-label { color: #a0a8b8; }
+  .n-pink   { background: var(--pink-bg);   border-color: rgba(244,114,182,0.3); box-shadow: 0 0 20px rgba(244,114,182,0.06); }
+  .n-pink   .node-label { color: var(--pink); }
+
+  /* external entity (square corners + double border sim) */
+  .n-ext {
+    border-radius: 4px;
+    border: 2px solid;
+  }
+
+  /* data store (open rect — top/bottom only) */
+  .n-store {
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    border-width: 2px;
+  }
+
+  /* process (rounded) — default */
+
+  /* ── SVG ARROWS ── */
+  .dfd-svg {
+    position: absolute;
+    top: 0; left: 0;
+    pointer-events: none;
+    overflow: visible;
+  }
+  .arr-line {
+    fill: none;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke: rgba(255,255,255,0.18);
+  }
+  .arr-line.teal   { stroke: rgba(26,223,176,0.4); }
+  .arr-line.coral  { stroke: rgba(255,107,107,0.4); }
+  .arr-line.purple { stroke: rgba(155,143,247,0.4); }
+  .arr-line.amber  { stroke: rgba(245,166,35,0.4); }
+  .arr-line.blue   { stroke: rgba(77,166,255,0.4); }
+  .arr-line.green  { stroke: rgba(93,216,138,0.4); }
+  .arr-lbl {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 10px;
+    fill: var(--muted);
+  }
+
+  /* ── LEGEND ── */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-top: 28px;
+    padding: 16px 20px;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .legend-box {
+    width: 28px;
+    height: 16px;
+    border-radius: 4px;
+    border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(255,255,255,0.04);
+  }
+  .legend-ext {
+    border-radius: 2px;
+    border: 2px solid rgba(255,255,255,0.3);
+  }
+  .legend-store {
+    border-radius: 0;
+    border: none;
+    border-top: 2px solid rgba(255,255,255,0.3);
+    border-bottom: 2px solid rgba(255,255,255,0.3);
+  }
+
+  /* ── SECTION LABELS ── */
+  .zone-label {
+    position: absolute;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--dim);
+    pointer-events: none;
+  }
+  .zone-rect {
+    position: absolute;
+    border: 1px dashed rgba(255,255,255,0.05);
+    border-radius: 12px;
+    pointer-events: none;
+  }
+
+  /* ── DETAIL CARDS (level 2) ── */
+  .detail-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 16px;
+    margin-top: 32px;
+  }
+  .detail-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    transition: border-color 0.2s;
+  }
+  .detail-card:hover { border-color: var(--border2); }
+  .dc-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .dc-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .dc-title {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .dc-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+    gap: 12px;
+  }
+  .dc-row:last-child { border-bottom: none; }
+  .dc-key {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    flex-shrink: 0;
+    min-width: 90px;
+  }
+  .dc-val {
+    font-size: 11px;
+    color: var(--text);
+    text-align: right;
+    line-height: 1.5;
+  }
+  .tag {
+    display: inline-block;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 3px;
+    margin: 1px;
+    letter-spacing: 0.05em;
+  }
+  .tag-teal   { background: var(--teal-bg);   color: var(--teal);   border: 1px solid var(--teal-d); }
+  .tag-coral  { background: var(--coral-bg);  color: var(--coral);  border: 1px solid var(--coral-d); }
+  .tag-purple { background: var(--purple-bg); color: var(--purple); border: 1px solid var(--purple-d); }
+  .tag-amber  { background: var(--amber-bg);  color: var(--amber);  border: 1px solid var(--amber-d); }
+  .tag-blue   { background: var(--blue-bg);   color: var(--blue);   border: 1px solid var(--blue-d); }
+  .tag-green  { background: var(--green-bg);  color: var(--green);  border: 1px solid var(--green-d); }
+  .tag-gray   { background: rgba(255,255,255,0.04); color: #a0a8b8; border: 1px solid var(--dim); }
+
+  /* ── FLOW STEPS (level 2) ── */
+  .flow-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin-top: 32px;
+  }
+  .flow-step {
+    display: grid;
+    grid-template-columns: 40px 1fr;
+    gap: 0 20px;
+    position: relative;
+  }
+  .step-num-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .step-num {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1.5px solid;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    flex-shrink: 0;
+    z-index: 1;
+  }
+  .step-line {
+    width: 1.5px;
+    flex: 1;
+    min-height: 16px;
+    background: var(--border2);
+    margin: 4px 0;
+  }
+  .flow-step:last-child .step-line { display: none; }
+  .step-body {
+    padding-bottom: 28px;
+  }
+  .step-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 4px;
+    margin-top: 6px;
+  }
+  .step-desc {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.6;
+    margin-bottom: 8px;
+  }
+  .step-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-title">AI Search Engine</div>
+  <div class="tab-group">
+    <div class="tab active" onclick="showLevel(0)">Level 0 <span class="tab-badge">Overview</span></div>
+    <div class="tab" onclick="showLevel(1)">Level 1 <span class="tab-badge">Components</span></div>
+    <div class="tab" onclick="showLevel(2)">Level 2 <span class="tab-badge">In-Depth</span></div>
+  </div>
+</nav>
+
+
+<!-- ════════════════════════════════════════════════════
+     LEVEL 0 — Context diagram
+════════════════════════════════════════════════════ -->
+<div id="level-0" class="level active">
+  <div class="level-header">
+    <div class="level-tag">DFD Level 0 — Context Diagram</div>
+    <div class="level-title">System Overview</div>
+    <div class="level-desc">The entire search engine treated as a single process. Shows what external actors interact with the system and what data flows in and out.</div>
+  </div>
+
+  <div class="dfd-canvas">
+    <div class="dfd-inner" style="height:520px;">
+
+      <svg class="dfd-svg" width="100%" height="520">
+        <defs>
+          <marker id="ah0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M1 1L9 5L1 9" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+          <marker id="ah0t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M1 1L9 5L1 9" fill="none" stroke="rgba(26,223,176,0.5)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+          <marker id="ah0c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M1 1L9 5L1 9" fill="none" stroke="rgba(255,107,107,0.5)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+          <marker id="ah0p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M1 1L9 5L1 9" fill="none" stroke="rgba(155,143,247,0.5)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+          <marker id="ah0a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M1 1L9 5L1 9" fill="none" stroke="rgba(245,166,35,0.5)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+        </defs>
+
+        <!-- Client → System (search query) -->
+        <path d="M 168 120 C 240 120 260 220 320 240" class="arr-line teal" marker-end="url(#ah0t)"/>
+        <text class="arr-lbl" x="210" y="170">search query + API key</text>
+
+        <!-- System → Client (results) -->
+        <path d="M 320 260 C 260 270 230 200 168 160" class="arr-line teal" marker-end="url(#ah0t)"/>
+        <text class="arr-lbl" x="195" y="232">ranked results</text>
+
+        <!-- Client → System (raw data ingest) -->
+        <path d="M 168 340 C 240 340 270 290 320 270" class="arr-line coral" marker-end="url(#ah0c)"/>
+        <text class="arr-lbl" x="194" y="328">raw product/record data</text>
+
+        <!-- System → Embed model -->
+        <path d="M 480 250 C 540 250 560 200 600 185" class="arr-line purple" marker-end="url(#ah0p)"/>
+        <text class="arr-lbl" x="510" y="230">raw text</text>
+
+        <!-- Embed model → System -->
+        <path d="M 600 205 C 560 220 540 270 480 260" class="arr-line purple" marker-end="url(#ah0p)"/>
+        <text class="arr-lbl" x="515" y="264">1536-dim vector</text>
+
+        <!-- System → Analytics consumer -->
+        <path d="M 430 310 C 450 380 490 400 560 395" class="arr-line amber" marker-end="url(#ah0a)"/>
+        <text class="arr-lbl" x="470" y="380">search events + CTR</text>
+
+        <!-- Admin → System -->
+        <path d="M 400 80 C 400 120 390 160 390 200" class="arr-line" marker-end="url(#ah0)"/>
+        <text class="arr-lbl" x="402" y="148">provision_project()</text>
+      </svg>
+
+      <!-- External: Client Apps -->
+      <div class="node n-teal n-ext" style="left:40px;top:90px;width:128px;">
+        <div class="node-label">Client Apps</div>
+        <div class="node-sub"><span>Imtra · Apollo</span><span>LexCorp · Myntra</span></div>
+      </div>
+
+      <!-- External: Data Source -->
+      <div class="node n-coral n-ext" style="left:40px;top:310px;width:128px;">
+        <div class="node-label">Data Sources</div>
+        <div class="node-sub"><span>Client product DBs</span><span>ERP / CMS systems</span></div>
+      </div>
+
+      <!-- Main process -->
+      <div class="node n-blue" style="left:320px;top:200px;width:160px;text-align:center;padding:20px 16px;">
+        <div class="node-label" style="font-size:13px;">AI Search</div>
+        <div class="node-label" style="font-size:13px;">Engine</div>
+        <div class="node-sub" style="margin-top:6px;"><span>P0</span></div>
+      </div>
+
+      <!-- External: Embedding model -->
+      <div class="node n-purple n-ext" style="left:600px;top:160px;width:130px;">
+        <div class="node-label">Embed Model</div>
+        <div class="node-sub"><span>OpenAI / Cohere</span><span>Local GPU</span></div>
+      </div>
+
+      <!-- External: Analytics Consumer -->
+      <div class="node n-amber n-ext" style="left:558px;top:368px;width:132px;">
+        <div class="node-label">Analytics</div>
+        <div class="node-sub"><span>Grafana · Datadog</span><span>Business reports</span></div>
+      </div>
+
+      <!-- External: Admin -->
+      <div class="node n-gray n-ext" style="left:340px;top:40px;width:120px;">
+        <div class="node-label">Admin / DevOps</div>
+        <div class="node-sub"><span>Client onboarding</span></div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><div class="legend-box legend-ext"></div> External entity</div>
+    <div class="legend-item"><div class="legend-box" style="border-radius:8px;"></div> Process</div>
+    <div class="legend-item">→ Data flow</div>
+  </div>
+</div>
+
+
+<!-- ════════════════════════════════════════════════════
+     LEVEL 1 — Component diagram
+════════════════════════════════════════════════════ -->
+<div id="level-1" class="level">
+  <div class="level-header">
+    <div class="level-tag">DFD Level 1 — Component Breakdown</div>
+    <div class="level-title">Major Sub-Systems</div>
+    <div class="level-desc">The engine broken into its five major components. Shows data flows between components, external actors, and data stores.</div>
+  </div>
+
+  <div class="dfd-canvas">
+    <div class="dfd-inner" style="height:780px;">
+
+      <svg class="dfd-svg" width="100%" height="780">
+        <defs>
+          <marker id="ah1t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M1 1L9 5L1 9" fill="none" stroke="rgba(26,223,176,0.5)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+          <marker id="ah1c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M1 1L9 5L1 9" fill="none" stroke="rgba(255,107,107,0.5)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+          <marker id="ah1p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M1 1L9 5L1 9" fill="none" stroke="rgba(155,143,247,0.5)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+          <marker id="ah1a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M1 1L9 5L1 9" fill="none" stroke="rgba(245,166,35,0.5)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+          <marker id="ah1b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M1 1L9 5L1 9" fill="none" stroke="rgba(77,166,255,0.5)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+          <marker id="ah1g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M1 1L9 5L1 9" fill="none" stroke="rgba(93,216,138,0.5)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+          <marker id="ah1w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M1 1L9 5L1 9" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+        </defs>
+
+        <!-- Client → Gateway -->
+        <path d="M 150 75 L 300 75" class="arr-line teal" marker-end="url(#ah1t)"/>
+        <text class="arr-lbl" x="192" y="68">API key + query/data</text>
+
+        <!-- Gateway → Search API -->
+        <path d="M 400 110 L 400 165" class="arr-line teal" marker-end="url(#ah1t)"/>
+        <text class="arr-lbl" x="404" y="144">search request + project_id</text>
+
+        <!-- Gateway → Ingest API -->
+        <path d="M 460 110 C 530 110 540 140 540 165" class="arr-line coral" marker-end="url(#ah1c)"/>
+        <text class="arr-lbl" x="484" y="132">ingest request + project_id</text>
+
+        <!-- Search API → Redis cache (query) -->
+        <path d="M 340 215 L 200 260" class="arr-line teal" marker-end="url(#ah1t)"/>
+        <text class="arr-lbl" x="232" y="228">cache lookup</text>
+
+        <!-- Redis → Search API (hit) -->
+        <path d="M 200 280 L 340 240" class="arr-line teal" marker-end="url(#ah1t)"/>
+        <text class="arr-lbl" x="212" y="278">cached results</text>
+
+        <!-- Search API → Postgres Read Replica -->
+        <path d="M 390 255 L 390 370" class="arr-line blue" marker-end="url(#ah1b)"/>
+        <text class="arr-lbl" x="394" y="316">hybrid SQL query (HNSW + GIN)</text>
+
+        <!-- Postgres Read → Search API (results) -->
+        <path d="M 370 370 L 370 255" class="arr-line blue" marker-end="url(#ah1b)"/>
+        <text class="arr-lbl" x="294" y="320">ranked entity rows</text>
+
+        <!-- Search API → Client (results) -->
+        <path d="M 340 200 C 200 200 160 150 150 115" class="arr-line teal" marker-end="url(#ah1t)"/>
+        <text class="arr-lbl" x="172" y="186">results JSON</text>
+
+        <!-- Search API → Analytics (async) -->
+        <path d="M 430 255 C 460 280 460 320 500 350" class="arr-line amber" marker-end="url(#ah1a)"/>
+        <text class="arr-lbl" x="452" y="298">search event (async)</text>
+
+        <!-- Ingest API → Job Queue -->
+        <path d="M 540 225 L 540 300" class="arr-line coral" marker-end="url(#ah1c)"/>
+        <text class="arr-lbl" x="544" y="266">enqueue job</text>
+
+        <!-- Job Queue → Embedding Worker -->
+        <path d="M 540 360 L 540 430" class="arr-line coral" marker-end="url(#ah1c)"/>
+        <text class="arr-lbl" x="544" y="398">raw record job</text>
+
+        <!-- Embedding Worker → Embed Model -->
+        <path d="M 620 470 L 700 470" class="arr-line purple" marker-end="url(#ah1p)"/>
+        <text class="arr-lbl" x="626" y="462">sanitized text</text>
+
+        <!-- Embed Model → Worker -->
+        <path d="M 700 490 L 620 490" class="arr-line purple" marker-end="url(#ah1p)"/>
+        <text class="arr-lbl" x="626" y="504">1536-dim vector</text>
+
+        <!-- Embedding Worker → Postgres Primary -->
+        <path d="M 500 510 L 430 520" class="arr-line green" marker-end="url(#ah1g)"/>
+        <text class="arr-lbl" x="438" y="508">bulk upsert (100 rows)</text>
+
+        <!-- Postgres Primary → Read Replica (sync) -->
+        <path d="M 400 430 L 400 420" class="arr-line blue" marker-end="url(#ah1b)"/>
+        <text class="arr-lbl" x="404" y="416">stream replication</text>
+
+        <!-- Analytics → Analytics Store -->
+        <path d="M 540 410 L 540 460" class="arr-line amber" marker-end="url(#ah1a)"/>
+        <text class="arr-lbl" x="544" y="440" style="display:none">events</text>
+
+        <!-- Analytics Store → Intelligence -->
+        <path d="M 480 600 L 380 640" class="arr-line amber" marker-end="url(#ah1a)"/>
+        <text class="arr-lbl" x="398" y="618">aggregated reports</text>
+
+        <!-- Monitoring checks DB -->
+        <path d="M 390 700 L 390 540" class="arr-line" marker-end="url(#ah1w)" stroke-dasharray="5 4"/>
+        <text class="arr-lbl" x="394" y="640">EXPLAIN ANALYZE</text>
+
+      </svg>
+
+      <!-- External: Clients -->
+      <div class="node n-teal n-ext" style="left:20px;top:48px;width:130px;">
+        <div class="node-label">Client Apps</div>
+        <div class="node-sub"><span>Any industry</span></div>
+      </div>
+
+      <!-- P1: API Gateway -->
+      <div class="node n-gray" style="left:300px;top:48px;width:200px;">
+        <div class="node-label">P1 — API Gateway</div>
+        <div class="node-sub"><span>Rate limit · WAF</span><span>API key → project_id</span></div>
+      </div>
+
+      <!-- P2: Search API -->
+      <div class="node n-teal" style="left:300px;top:165px;width:170px;">
+        <div class="node-label">P2 — Search API</div>
+        <div class="node-sub"><span>Auth · parse filters</span><span>Hybrid query · RRF</span></div>
+      </div>
+
+      <!-- P3: Ingest API -->
+      <div class="node n-coral" style="left:490px;top:165px;width:150px;">
+        <div class="node-label">P3 — Ingest API</div>
+        <div class="node-sub"><span>Validate · schema map</span><span>Enqueue · 202 return</span></div>
+      </div>
+
+      <!-- DS1: Redis Cache -->
+      <div class="node n-green n-store" style="left:80px;top:248px;width:140px;">
+        <div class="node-label">DS1 Redis Cache</div>
+        <div class="node-sub"><span>Query results</span><span>API key lookup</span></div>
+      </div>
+
+      <!-- DS2: Job Queue -->
+      <div class="node n-amber n-store" style="left:460px;top:300px;width:160px;">
+        <div class="node-label">DS2 Job Queue</div>
+        <div class="node-sub"><span>SQS / Redis stream</span><span>Async buffer</span></div>
+      </div>
+
+      <!-- P4: Embedding Worker -->
+      <div class="node n-coral" style="left:460px;top:430px;width:160px;">
+        <div class="node-label">P4 — Embed Worker</div>
+        <div class="node-sub"><span>Sanitize → Embed</span><span>L2 norm → Upsert</span></div>
+      </div>
+
+      <!-- External: Embed Model -->
+      <div class="node n-purple n-ext" style="left:700px;top:448px;width:128px;">
+        <div class="node-label">Embed Model</div>
+        <div class="node-sub"><span>OpenAI / Local</span></div>
+      </div>
+
+      <!-- DS3: Postgres Primary -->
+      <div class="node n-blue n-store" style="left:300px;top:430px;width:160px;">
+        <div class="node-label">DS3 Postgres Primary</div>
+        <div class="node-sub"><span>search_entities</span><span>Partitioned by project_id</span></div>
+      </div>
+
+      <!-- DS4: Postgres Read Replica -->
+      <div class="node n-blue n-store" style="left:300px;top:370px;width:160px;">
+        <div class="node-label">DS4 Read Replica</div>
+        <div class="node-sub"><span>HNSW + GIN indexes</span><span>All search queries</span></div>
+      </div>
+
+      <!-- P5: Analytics -->
+      <div class="node n-amber" style="left:490px;top:350px;width:140px;">
+        <div class="node-label">P5 — Analytics</div>
+        <div class="node-sub"><span>Event logging</span><span>Click tracking</span></div>
+      </div>
+
+      <!-- DS5: Analytics Store -->
+      <div class="node n-amber n-store" style="left:460px;top:460px;width:170px;">
+        <div class="node-label">DS5 Analytics Store</div>
+        <div class="node-sub"><span>search_events</span><span>search_clicks</span></div>
+      </div>
+
+      <!-- P6: Intelligence -->
+      <div class="node n-green" style="left:300px;top:580px;width:180px;">
+        <div class="node-label">P6 — Intelligence</div>
+        <div class="node-sub"><span>Zero-result gaps</span><span>CTR · trending queries</span></div>
+      </div>
+
+      <!-- P7: Health Monitor -->
+      <div class="node n-gray" style="left:300px;top:695px;width:180px;">
+        <div class="node-label">P7 — Health Monitor</div>
+        <div class="node-sub"><span>EXPLAIN ANALYZE</span><span>Autovacuum · Alerts</span></div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><div class="legend-box legend-ext"></div> External entity</div>
+    <div class="legend-item"><div class="legend-box" style="border-radius:8px;"></div> Process</div>
+    <div class="legend-item"><div class="legend-box legend-store"></div> Data store</div>
+    <div class="legend-item">→ Data flow &nbsp; ⇢ Monitoring probe</div>
+  </div>
+</div>
+
+
+<!-- ════════════════════════════════════════════════════
+     LEVEL 2 — In-depth detail cards
+════════════════════════════════════════════════════ -->
+<div id="level-2" class="level">
+  <div class="level-header">
+    <div class="level-tag">DFD Level 2 — In-Depth</div>
+    <div class="level-title">Every Component, Every Detail</div>
+    <div class="level-desc">Each process fully decomposed. Internal data transformations, index strategies, SQL operations, and all configuration parameters.</div>
+  </div>
+
+  <!-- ── INGESTION FLOW ── -->
+  <div style="margin-top:8px;">
+    <div style="font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:var(--coral);margin-bottom:16px;">P3 + P4 — Ingestion Pipeline</div>
+    <div class="flow-steps">
+
+      <div class="flow-step">
+        <div class="step-num-col">
+          <div class="step-num" style="border-color:var(--coral);color:var(--coral);">1</div>
+          <div class="step-line"></div>
+        </div>
+        <div class="step-body">
+          <div class="step-title">Client sends raw data to POST /ingest</div>
+          <div class="step-desc">Client authenticates with X-API-Key header. Payload contains domain-specific field names (product_name, description, sku, price…). Middleware hashes the API key, looks up project_id from the projects table (cached in Redis for 5 minutes), injects it into request context. The search handler never trusts project_id from the request body.</div>
+          <div class="step-tags">
+            <span class="tag tag-coral">X-API-Key</span>
+            <span class="tag tag-coral">hash lookup</span>
+            <span class="tag tag-amber">Redis cache</span>
+            <span class="tag tag-gray">202 Accepted</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="step-num-col">
+          <div class="step-num" style="border-color:var(--coral);color:var(--coral);">2</div>
+          <div class="step-line"></div>
+        </div>
+        <div class="step-body">
+          <div class="step-title">Schema Mapper normalises fields</div>
+          <div class="step-desc">Reads ingestion_mappings table for this project_id. Maps each client field to its target: title, body, metadata key, or skip. Applies transforms (strip_html, lowercase, truncate_500). Joins all is_search_content=true fields into a single search_content string that will be embedded.</div>
+          <div class="step-tags">
+            <span class="tag tag-coral">ingestion_mappings</span>
+            <span class="tag tag-gray">strip_html</span>
+            <span class="tag tag-gray">lowercase</span>
+            <span class="tag tag-gray">truncate_8000</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="step-num-col">
+          <div class="step-num" style="border-color:var(--purple);color:var(--purple);">3</div>
+          <div class="step-line"></div>
+        </div>
+        <div class="step-body">
+          <div class="step-title">Sanitize — strip all noise from text</div>
+          <div class="step-desc">bluemonday strict policy strips all HTML. Collapse whitespace with strings.Fields join. Remove zero-width chars (U+200B), soft hyphens (U+00AD), BOM (U+FEFF). Truncate to 8000 characters — safe token limit for most embedding models. Raw dirty text produces bad embeddings and wastes money on extra tokens.</div>
+          <div class="step-tags">
+            <span class="tag tag-purple">bluemonday</span>
+            <span class="tag tag-gray">unicode clean</span>
+            <span class="tag tag-gray">8000 char limit</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="step-num-col">
+          <div class="step-num" style="border-color:var(--purple);color:var(--purple);">4</div>
+          <div class="step-line"></div>
+        </div>
+        <div class="step-body">
+          <div class="step-title">Embed — generate semantic vector</div>
+          <div class="step-desc">Pass sanitized search_content to the embedding model configured for this project (stored in projects.embedding_model). Concurrency controlled with semaphore (max 10 goroutines) to respect API rate limits. Returns a []float32 with 1536 dimensions representing the semantic meaning of the content.</div>
+          <div class="step-tags">
+            <span class="tag tag-purple">OpenAI text-embedding-3-small</span>
+            <span class="tag tag-purple">Cohere Embed</span>
+            <span class="tag tag-purple">BAAI/bge-large-en</span>
+            <span class="tag tag-gray">semaphore(10)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="step-num-col">
+          <div class="step-num" style="border-color:var(--teal);color:var(--teal);">5</div>
+          <div class="step-line"></div>
+        </div>
+        <div class="step-body">
+          <div class="step-title">L2 Normalize — convert to unit vector</div>
+          <div class="step-desc">Compute magnitude = sqrt(sum of squares). Divide every dimension by magnitude. Result has magnitude = 1.0. Makes cosine similarity a pure dot product — no division needed at query time. OpenAI models output normalized vectors already. Local models (BAAI, Sentence-Transformers) do not — must normalize manually.</div>
+          <div class="step-tags">
+            <span class="tag tag-teal">magnitude = 1.0</span>
+            <span class="tag tag-teal">cosine → dot product</span>
+            <span class="tag tag-gray">OpenAI: already done</span>
+            <span class="tag tag-gray">local: must do manually</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="step-num-col">
+          <div class="step-num" style="border-color:var(--blue);color:var(--blue);">6</div>
+        </div>
+        <div class="step-body">
+          <div class="step-title">Bulk upsert — 100 rows per SQL call</div>
+          <div class="step-desc">INSERT … ON CONFLICT (project_id, source_id) DO UPDATE. Never inserts one row at a time — with 4 indexes (HNSW + 2×GIN + B-tree), every insert touches all 4 index files. Batching amortizes that cost. After bulk load completes: ANALYZE search_entities_{project_id} to refresh query planner statistics and prevent index fallback.</div>
+          <div class="step-tags">
+            <span class="tag tag-blue">ON CONFLICT DO UPDATE</span>
+            <span class="tag tag-blue">batch = 100</span>
+            <span class="tag tag-blue">ANALYZE after load</span>
+            <span class="tag tag-gray">4 indexes updated per row</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── SEARCH FLOW ── -->
+  <div style="margin-top:48px;">
+    <div style="font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:var(--teal);margin-bottom:16px;">P2 — Search Query Flow</div>
+    <div class="flow-steps">
+
+      <div class="flow-step">
+        <div class="step-num-col">
+          <div class="step-num" style="border-color:var(--teal);color:var(--teal);">1</div>
+          <div class="step-line"></div>
+        </div>
+        <div class="step-body">
+          <div class="step-title">Auth + filter parsing</div>
+          <div class="step-desc">Middleware injects project_id from API key. SET app.current_project_id activates RLS policy. Filter parsing: Option A — structured JSON from frontend filter controls (generated from metadata_schema). Option B — LLM extracts structured filters from natural language query using metadata_schema as context.</div>
+          <div class="step-tags">
+            <span class="tag tag-teal">RLS policy active</span>
+            <span class="tag tag-teal">project_id injected</span>
+            <span class="tag tag-gray">metadata_schema context</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="step-num-col">
+          <div class="step-num" style="border-color:var(--teal);color:var(--teal);">2</div>
+          <div class="step-line"></div>
+        </div>
+        <div class="step-body">
+          <div class="step-title">Redis cache lookup</div>
+          <div class="step-desc">Hash the query + filters + project_id. Check Redis. Hit → return immediately (0-2ms). Miss → proceed to Postgres. Cache results for 60 seconds. Prevents Postgres from serving 500 identical queries for a trending search. Also caches API key → project_id lookups for 5 minutes.</div>
+          <div class="step-tags">
+            <span class="tag tag-green">cache hit: 0-2ms</span>
+            <span class="tag tag-amber">cache miss: Postgres</span>
+            <span class="tag tag-gray">TTL: 60s</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="step-num-col">
+          <div class="step-num" style="border-color:var(--blue);color:var(--blue);">3</div>
+          <div class="step-line"></div>
+        </div>
+        <div class="step-body">
+          <div class="step-title">Partition pruning + index selection</div>
+          <div class="step-desc">WHERE project_id = $1 causes Postgres planner to prune all other partitions. Only search_entities_{project_id} is touched. Planner selects HNSW index for vector branch, GIN index for keyword branch, B-tree expression indexes for metadata filters. Without project_id filter, pruning fails — this is why middleware injection is mandatory.</div>
+          <div class="step-tags">
+            <span class="tag tag-blue">partition pruned</span>
+            <span class="tag tag-blue">HNSW index</span>
+            <span class="tag tag-blue">GIN tsvector</span>
+            <span class="tag tag-blue">GIN jsonb_path_ops</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="step-num-col">
+          <div class="step-num" style="border-color:var(--blue);color:var(--blue);">4</div>
+          <div class="step-line"></div>
+        </div>
+        <div class="step-body">
+          <div class="step-title">Parallel vector + keyword search (CTEs)</div>
+          <div class="step-desc">Vector CTE: embed query → cosine distance (embedding &lt;=&gt; $vector) with HNSW, ef_search from project config, LIMIT 50. Keyword CTE: plainto_tsquery → search_text @@ query with ts_rank_cd BM25 scoring, LIMIT 50. Both CTEs apply identical metadata filters (price, brand, in_stock) before ranking. Metadata filters use B-tree expression indexes or GIN containment.</div>
+          <div class="step-tags">
+            <span class="tag tag-blue">embedding &lt;=&gt; $vec</span>
+            <span class="tag tag-blue">ts_rank_cd BM25</span>
+            <span class="tag tag-gray">metadata @&gt; filter</span>
+            <span class="tag tag-gray">LIMIT 50 each</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="step-num-col">
+          <div class="step-num" style="border-color:var(--purple);color:var(--purple);">5</div>
+          <div class="step-line"></div>
+        </div>
+        <div class="step-body">
+          <div class="step-title">Weighted RRF fusion</div>
+          <div class="step-desc">Read vector_weight + keyword_weight + rrf_k from projects.search_config. For each doc: score = (vector_weight × 1/(k + vector_rank)) + (keyword_weight × 1/(k + keyword_rank)). FULL OUTER JOIN so docs appearing in only one list still score. Consistency across both lists beats dominance in one. Sort by final_score DESC, LIMIT 10.</div>
+          <div class="step-tags">
+            <span class="tag tag-purple">Score = Σ w × 1/(k + rank)</span>
+            <span class="tag tag-purple">k = 60</span>
+            <span class="tag tag-gray">FULL OUTER JOIN</span>
+            <span class="tag tag-gray">LIMIT 10</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="step-num-col">
+          <div class="step-num" style="border-color:var(--teal);color:var(--teal);">6</div>
+        </div>
+        <div class="step-body">
+          <div class="step-title">Source fetch + async analytics write</div>
+          <div class="step-desc">Use source_ids from results to fetch full records from the client's source table (Imtra's products table). search_entities holds only what's needed for search — source table holds full product detail. AFTER returning response: goroutine writes INSERT INTO search_events (query, filters, result_count, latency, top_result_ids). Never blocks the response.</div>
+          <div class="step-tags">
+            <span class="tag tag-teal">source_id JOIN</span>
+            <span class="tag tag-amber">async event write</span>
+            <span class="tag tag-gray">never blocks response</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ── COMPONENT DETAIL CARDS ── -->
+  <div style="margin-top:48px;">
+    <div style="font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:var(--muted);margin-bottom:16px;">All Components — Configuration Reference</div>
+    <div class="detail-grid">
+
+      <!-- search_entities schema -->
+      <div class="detail-card">
+        <div class="dc-header">
+          <div class="dc-dot" style="background:var(--blue)"></div>
+          <div class="dc-title" style="color:var(--blue)">search_entities (partitioned)</div>
+        </div>
+        <div class="dc-row"><div class="dc-key">id</div><div class="dc-val">UUID PK, gen_random_uuid()</div></div>
+        <div class="dc-row"><div class="dc-key">project_id</div><div class="dc-val">TEXT NOT NULL — partition key + RLS fence</div></div>
+        <div class="dc-row"><div class="dc-key">entity_type</div><div class="dc-val">TEXT — 'product', 'patient', 'contract'</div></div>
+        <div class="dc-row"><div class="dc-key">title</div><div class="dc-val">TEXT NOT NULL</div></div>
+        <div class="dc-row"><div class="dc-key">body</div><div class="dc-val">TEXT (nullable)</div></div>
+        <div class="dc-row"><div class="dc-key">search_text</div><div class="dc-val">TSVECTOR GENERATED ALWAYS STORED — auto from title+body</div></div>
+        <div class="dc-row"><div class="dc-key">embedding</div><div class="dc-val">vector(1536) — L2-normalized</div></div>
+        <div class="dc-row"><div class="dc-key">metadata</div><div class="dc-val">JSONB DEFAULT '{}'</div></div>
+        <div class="dc-row"><div class="dc-key">source_id</div><div class="dc-val">TEXT — original PK from client's DB</div></div>
+        <div class="dc-row"><div class="dc-key">PARTITION BY</div><div class="dc-val">LIST (project_id)</div></div>
+      </div>
+
+      <!-- Indexes -->
+      <div class="detail-card">
+        <div class="dc-header">
+          <div class="dc-dot" style="background:var(--purple)"></div>
+          <div class="dc-title" style="color:var(--purple)">Index Strategies per Partition</div>
+        </div>
+        <div class="dc-row"><div class="dc-key">HNSW</div><div class="dc-val">ON embedding vector_cosine_ops<br>m=16, ef_construction=64 (default)<br>m=32, ef_construction=128 (healthcare)</div></div>
+        <div class="dc-row"><div class="dc-key">GIN jsonb</div><div class="dc-val">ON metadata jsonb_path_ops<br>Supports @&gt; contains queries</div></div>
+        <div class="dc-row"><div class="dc-key">GIN fts</div><div class="dc-val">ON search_text<br>Supports @@ full-text queries</div></div>
+        <div class="dc-row"><div class="dc-key">B-tree</div><div class="dc-val">ON (metadata-&gt;&gt;'price')::numeric<br>Supports &lt;, &gt;, BETWEEN ranges</div></div>
+        <div class="dc-row"><div class="dc-key">Partial</div><div class="dc-val">ON id WHERE in_stock = true<br>Smaller index, hot-path only</div></div>
+        <div class="dc-row"><div class="dc-key">BRIN</div><div class="dc-val">ON search_events.created_at<br>~500 bytes, time-range analytics</div></div>
+      </div>
+
+      <!-- HNSW params -->
+      <div class="detail-card">
+        <div class="dc-header">
+          <div class="dc-dot" style="background:var(--coral)"></div>
+          <div class="dc-title" style="color:var(--coral)">HNSW Parameter Guide</div>
+        </div>
+        <div class="dc-row"><div class="dc-key">m</div><div class="dc-val">Max connections per node. Higher = denser graph, better recall, more RAM. Retail: 8. Standard: 16. Healthcare: 32.</div></div>
+        <div class="dc-row"><div class="dc-key">ef_construction</div><div class="dc-val">Candidates considered during BUILD. Higher = better index quality, slower build. No query speed effect. Min: 2×m.</div></div>
+        <div class="dc-row"><div class="dc-key">ef_search</div><div class="dc-val">Candidates explored at QUERY TIME. Set per session. Must be ≥ LIMIT. Default: 40. Healthcare: 200.</div></div>
+        <div class="dc-row"><div class="dc-key">Candidate</div><div class="dc-val">A vector identified as potentially relevant but not yet confirmed as final result. Pool grows by following graph edges until ef_search size is reached.</div></div>
+        <div class="dc-row"><div class="dc-key">Recall</div><div class="dc-val">m=8 → ~93% | m=16 → ~97% | m=32 → ~99.5%</div></div>
+      </div>
+
+      <!-- RRF config -->
+      <div class="detail-card">
+        <div class="dc-header">
+          <div class="dc-dot" style="background:var(--amber)"></div>
+          <div class="dc-title" style="color:var(--amber)">RRF Weight Config by Industry</div>
+        </div>
+        <div class="dc-row"><div class="dc-key">Formula</div><div class="dc-val">Score = Σ weight × 1/(k + rank)</div></div>
+        <div class="dc-row"><div class="dc-key">k constant</div><div class="dc-val">60 — dampens rank-1 advantage. Rewards consistency across both lists.</div></div>
+        <div class="dc-row"><div class="dc-key">Healthcare</div><div class="dc-val">vector: 0.2 / keyword: 0.8 — exact name match critical</div></div>
+        <div class="dc-row"><div class="dc-key">Fashion</div><div class="dc-val">vector: 0.7 / keyword: 0.3 — vibe/semantic intent</div></div>
+        <div class="dc-row"><div class="dc-key">E-commerce</div><div class="dc-val">vector: 0.5 / keyword: 0.5 — balanced default</div></div>
+        <div class="dc-row"><div class="dc-key">Legal</div><div class="dc-val">vector: 0.3 / keyword: 0.7 — exact clause refs</div></div>
+        <div class="dc-row"><div class="dc-key">Storage</div><div class="dc-val">projects.search_config JSONB — read at query time</div></div>
+      </div>
+
+      <!-- Tenant isolation -->
+      <div class="detail-card">
+        <div class="dc-header">
+          <div class="dc-dot" style="background:var(--teal)"></div>
+          <div class="dc-title" style="color:var(--teal)">Tenant Isolation — 3 Layers</div>
+        </div>
+        <div class="dc-row"><div class="dc-key">Layer 1</div><div class="dc-val">Physical partitioning. Each client = separate table file on disk. Partition pruning skips all other clients at query plan time.</div></div>
+        <div class="dc-row"><div class="dc-key">Layer 2</div><div class="dc-val">Row Level Security. USING (project_id = current_setting('app.current_project_id')). Appended to every query silently.</div></div>
+        <div class="dc-row"><div class="dc-key">Layer 3</div><div class="dc-val">Database roles. CREATE ROLE project_ec_imtra. GRANT SELECT ON search_entities_ec_imtra only. Auth-layer block on wrong partition.</div></div>
+        <div class="dc-row"><div class="dc-key">API key</div><div class="dc-val">Hashed key → project_id lookup. project_id injected from context only — never trusted from request body.</div></div>
+      </div>
+
+      <!-- VACUUM -->
+      <div class="detail-card">
+        <div class="dc-header">
+          <div class="dc-dot" style="background:var(--green)"></div>
+          <div class="dc-title" style="color:var(--green)">VACUUM & Dead Tuple Management</div>
+        </div>
+        <div class="dc-row"><div class="dc-key">Dead tuples</div><div class="dc-val">Every UPDATE writes new row, marks old as dead (xmax stamp). Dead rows waste disk + slow scans. Table bloat.</div></div>
+        <div class="dc-row"><div class="dc-key">VACUUM</div><div class="dc-val">Marks dead space as reusable. No lock. Safe in production. File does not shrink.</div></div>
+        <div class="dc-row"><div class="dc-key">VACUUM FULL</div><div class="dc-val">Rewrites table, file shrinks. Exclusive lock. Never run during business hours.</div></div>
+        <div class="dc-row"><div class="dc-key">AUTOVACUUM</div><div class="dc-val">Fires when dead tuples exceed ~20% of live rows. Runs continuously in background.</div></div>
+        <div class="dc-row"><div class="dc-key">After bulk load</div><div class="dc-val">Always run ANALYZE manually. Refreshes planner statistics. Prevents index fallback to seq scan.</div></div>
+        <div class="dc-row"><div class="dc-key">Anti-wraparound</div><div class="dc-val">Prevents 32-bit txn ID overflow. If blocked too long, Postgres shuts down entirely.</div></div>
+      </div>
+
+      <!-- Analytics schema -->
+      <div class="detail-card">
+        <div class="dc-header">
+          <div class="dc-dot" style="background:var(--amber)"></div>
+          <div class="dc-title" style="color:var(--amber)">Analytics Schema</div>
+        </div>
+        <div class="dc-row"><div class="dc-key">search_events</div><div class="dc-val">query_raw · query_parsed · result_count · top_result_ids · filters_applied · latency_ms · session_id · user_id</div></div>
+        <div class="dc-row"><div class="dc-key">search_clicks</div><div class="dc-val">event_id FK → search_events · source_id · click_rank · session_id</div></div>
+        <div class="dc-row"><div class="dc-key">Zero-result</div><div class="dc-val">WHERE result_count = 0 GROUP BY query_raw — revenue gap report</div></div>
+        <div class="dc-row"><div class="dc-key">CTR</div><div class="dc-val">COUNT(clicks) / COUNT(searches) per query. Low CTR = results not satisfying users.</div></div>
+        <div class="dc-row"><div class="dc-key">Trending</div><div class="dc-val">This week vs last week COUNT per query. Growth % identifies demand spikes.</div></div>
+        <div class="dc-row"><div class="dc-key">Async write</div><div class="dc-val">Goroutine fires AFTER response is returned. Analytics failure never blocks search.</div></div>
+      </div>
+
+      <!-- Hosting -->
+      <div class="detail-card">
+        <div class="dc-header">
+          <div class="dc-dot" style="background:var(--blue)"></div>
+          <div class="dc-title" style="color:var(--blue)">Hosting Stages</div>
+        </div>
+        <div class="dc-row"><div class="dc-key">Stage 1 (0-5)</div><div class="dc-val">Supabase + Upstash Redis + Railway. ~₹8-15k/month</div></div>
+        <div class="dc-row"><div class="dc-key">Stage 2 (5-50)</div><div class="dc-val">Read replica + PgBouncer + 3 API instances + SQS queue</div></div>
+        <div class="dc-row"><div class="dc-key">Stage 3 (50+)</div><div class="dc-val">ECS Fargate autoscale + Aurora Postgres + Elasticache + API Gateway WAF</div></div>
+        <div class="dc-row"><div class="dc-key">PgBouncer</div><div class="dc-val">Postgres max ~300 connections. 10 instances × 20 conns = 200 → multiplexed to ~20 real connections.</div></div>
+        <div class="dc-row"><div class="dc-key">Embed models</div><div class="dc-val">OpenAI (easy, data leaves server) | Cohere (enterprise SLA) | Local GPU BAAI (PHI-safe, healthcare)</div></div>
+        <div class="dc-row"><div class="dc-key">Health checks</div><div class="dc-val">EXPLAIN ANALYZE hourly. CRITICAL → auto ANALYZE + page on-call. Track in Grafana/Datadog.</div></div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+function showLevel(n) {
+  document.querySelectorAll('.level').forEach((el,i) => {
+    el.classList.toggle('active', i === n);
+  });
+  document.querySelectorAll('.tab').forEach((el,i) => {
+    el.classList.toggle('active', i === n);
+  });
+}
+</script>
+</body>
+</html>

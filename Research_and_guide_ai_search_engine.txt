@@ -1,0 +1,152 @@
+The Components First, Then the Tools
+A Klevu-level system has 7 distinct infrastructure problems. Each needs the right tool.
+
+
+1. Search Index         — store and query products fast
+2. Embeddings           — convert text to vectors
+3. NLP / Query Parser   — understand natural language queries
+4. Re-ranking           — accurately order final results
+5. Ingestion Pipeline   — get data into the index reliably
+6. Cache Layer          — make everything fast under load
+7. Analytics Store      — measure and improve over time
+Component 1: Search Index
+This is the most important decision. You need three search capabilities: keyword (BM25), fuzzy (typo tolerance), and vector (semantic). Your options:
+
+Option	Keyword	Vector	Fuzzy	Verdict
+PostgreSQL + pgvector	Good	Good	Good (pg_trgm)	Fine up to ~50k products per tenant
+Elasticsearch	Excellent	Good (kNN)	Excellent	Industry standard, handles millions
+Qdrant	None	Excellent	None	Best-in-class vector, needs Elastic for keyword
+Typesense	Excellent	Good	Excellent	Simplest to operate, good for early scale
+Weaviate	Good	Excellent	Good	Heavy, more complex
+Vespa	Excellent	Excellent	Excellent	What Spotify/Yahoo use, steep learning curve
+Recommended: Elasticsearch (or Typesense as simpler alternative)
+
+Elasticsearch is what every major search company runs on. It gives you BM25 keyword search, kNN vector search, aggregations for facets, fuzzy matching, and synonym expansion — all in one system, all indexed, all fast. Klevu is built on Solr, which is Elasticsearch's sibling.
+
+Typesense is a modern, simpler alternative built specifically for product search. Easier to operate, built-in hybrid search, good multi-tenancy — worth serious consideration if you want less operational complexity.
+
+The key point: replacing PostgreSQL as your search index with a purpose-built engine gives you better BM25, built-in facet aggregations, and better filtered vector search than pgvector can offer at scale.
+
+PostgreSQL is still needed — but only for storing projects, API keys, merchandising rules, synonyms. Not for search.
+
+Component 2: Embeddings
+You need two types: query embedding (at search time) and document embedding (at ingest time).
+
+Option	Quality	Latency	Cold Start	Cost
+Hugging Face free tier	Good	200–600ms warm	10–30s cold	Free
+OpenAI text-embedding-3-small	Excellent	50–100ms	None	~$0.00002/1k tokens
+Cohere embed-v3	Excellent	50–100ms	None	Similar to OpenAI
+Self-hosted ONNX model	Good	5–20ms	None	Compute cost only
+Voyage AI	Excellent	50–100ms	None	Slightly pricier
+Recommended: OpenAI text-embedding-3-small for now, self-hosted ONNX model at scale
+
+OpenAI embeddings have no cold start, consistent sub-100ms latency, and cost almost nothing per query (~$0.00002). For a production system this is the right starting point.
+
+At scale (millions of embeddings per day), self-hosting a model via ONNX Runtime becomes cost-effective and gives you the control to fine-tune on your own data — which is critical for the learning flywheel.
+
+Component 3: NLP / Query Parser
+Two sub-problems: typo correction + intent extraction (query time) and catalog enrichment (ingest time).
+
+Query time — LLM structured extraction:
+
+Option	Latency	Cost	Quality
+Claude Haiku	100–200ms	~$0.0003/query	Excellent
+GPT-4o-mini	100–200ms	~$0.0002/query	Excellent
+Custom trained NER model	5–20ms	Compute only	Good (limited to training data)
+Rule-based regex	0ms	Free	Poor for complex queries
+Recommended: Claude Haiku with Redis cache
+
+With a 7-day cache on query hashes, real effective cost approaches zero. After 3–6 months of traffic, cache hit rate will be 70–80% — most searches are repeated queries.
+
+Ingest time — Catalog enrichment:
+Same LLM (Haiku) called once per product at ingest. Enriches product text before embedding. Pay once, benefit forever.
+
+Component 4: Re-ranking (Cross-Encoder)
+Option	Latency (100 candidates)	Cost	Quality
+Cohere Rerank API	50–100ms	~$0.001/100 results	Excellent
+Jina Reranker API	50–100ms	Cheaper than Cohere	Very good
+Self-hosted cross-encoder (HF)	80–150ms	Compute only	Good
+LightGBM LTR (behavioral)	5ms	Compute only	Best with enough data
+Recommended: Cohere Rerank to start, replace with LightGBM LTR once you have click data
+
+Cohere Rerank is a single API call that takes (query, list of texts) and returns relevance scores. Zero infrastructure, immediate quality improvement. Once you have 3–6 months of click data, train a LightGBM ranker that incorporates behavioral signals — this is what gives Klevu its real edge.
+
+Component 5: Ingestion Pipeline
+You need to move data from client feeds into your search index reliably, with async embedding generation.
+
+Layer	Best Tool	Why
+Job Queue	BullMQ + Redis	Node.js native, battle-tested, built-in retry/backoff
+Feed Fetcher	Simple Node.js workers	Fetch JSON/XML/CSV from URLs on schedule
+Message Broker (at scale)	Apache Kafka	If you need real-time sync across multiple tenants at high volume
+Scheduler	node-cron or Temporal	Periodic feed polling. Temporal for complex workflows
+Recommended: BullMQ + Redis for queuing, node-cron for scheduling
+
+For early stage this handles everything. Kafka becomes relevant only when you're processing millions of product updates per day across hundreds of tenants.
+
+Component 6: Cache Layer
+Non-negotiable. Caching is what makes the system feel fast.
+
+Redis is the only answer here. Nothing else gives you:
+
+Sub-millisecond key-value lookup
+TTL support (auto-expiry)
+Pub/Sub for real-time features
+BullMQ job queue backing
+Rate limiting
+Distributed locks for ingest workers
+What to cache	Key	TTL
+Query embeddings	embed:{hash(query)}	24h
+LLM query parsing output	parse:{hash(query)}	7 days
+Hot search results	results:{project}:{hash(query+filters)}	5 min
+Synonym table	synonyms:{project_id}	1h
+Merchandising rules	rules:{project_id}	15 min
+Recommended: Upstash Redis (serverless, works well with Supabase/Vercel stack, scales to zero, no idle cost)
+
+Component 7: Analytics Store
+You need to store every search event and click efficiently and query it fast for reporting.
+
+Option	Good for	Scale
+PostgreSQL	Early stage, simple queries	Up to ~10M events
+ClickHouse	Time-series analytics, fast aggregations	Hundreds of millions of events
+BigQuery / Redshift	If already in cloud ecosystem	Any scale
+Recommended: PostgreSQL initially, ClickHouse when you hit meaningful traffic
+
+PostgreSQL handles millions of rows fine. Once you're running analytics queries like "show me all zero-result queries from the last 30 days grouped by query text across all tenants" on 100M+ rows, ClickHouse is 100× faster than Postgres for that workload. ClickHouse was purpose-built for exactly this.
+
+The Full Stack Map
+
+CLIENT
+  → REST API (Node.js + Fastify)
+      → Redis cache check (Upstash)
+          ↓ cache miss
+      → Claude Haiku: query correction + intent extraction
+      → OpenAI: query embedding
+          ↓
+      → Elasticsearch: hybrid search (BM25 + kNN + filters)
+          → top 100 candidates
+          ↓
+      → Cohere Rerank: cross-encoder re-ranking
+          → top 20
+          ↓
+      → Merchandising rules (from PostgreSQL)
+          → final top 10
+          ↓
+      → [async] Redis/BullMQ: log search event
+          → ClickHouse: analytics write
+
+INGEST PIPELINE
+  node-cron scheduler
+      → fetch feed (JSON/XML/CSV)
+      → BullMQ job queue (Redis)
+          → worker: Claude Haiku catalog enrichment
+          → worker: OpenAI embedding
+          → worker: upsert to Elasticsearch + PostgreSQL
+
+ML PIPELINE (offline, runs periodically)
+  ClickHouse query logs + click data
+      → LightGBM LTR training (Python)
+          → new ranker model deployed to API
+      → Sentence Transformer fine-tuning (Python)
+          → new embedding model, re-embed catalog
+
+

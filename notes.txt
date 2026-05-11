@@ -1,0 +1,1867 @@
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+can you tell me if we can create a mechanism that gives exact same query for user intent 
+
+
+like customer searched 
+
+    "uspa white colar polo tsart long sliv in 1000"
+
+and another user searched 
+
+    "polo tshirt with long sliv uspa brand under 1000"
+
+
+these both intent should return same query to ask from search engine like below
+
+    "brand=uspa,category=polo tshirts,type=long sleeve,price>=1000,color=white"
+
+
+
+in user intent the white can mean coller white and tshirt colour white we should return both when unclear  
+
+Answer :
+
+Any natural language query
+        ↓
+[1] Claude Haiku: canonical extraction
+    Correct typos → standard field names → normalized values
+    Flag ambiguous terms → include in clean_query
+        ↓
+[2] Build intent fingerprint
+    Sort fields alphabetically → deterministic string → hash
+    Same intent = same fingerprint regardless of original phrasing
+        ↓
+[3] Cache check by fingerprint
+    Cache hit = skip search entirely
+        ↓
+[4] Search with split responsibilities
+    Hard filters = unambiguous structured attributes (brand, category, type, price)
+    Semantic search = ambiguous terms (white) + remaining clean_query
+        ↓
+[5] If ambiguity detected: union results from both interpretations
+    Sort by relevance, label which interpretation each result matched
+        ↓
+[6] Return results + structured intent + ambiguity explanation
+
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+what is self hosted ONNX model  
+ONNX (Open Neural Network Exchange) is a standard file format for storing machine learning models — like a .pdf but for AI models. Any model trained in PyTorch, TensorFlow, or HuggingFace can be exported to .onnx format and then run anywhere without needing the original training framework.
+
+what is BM25
+BM25 (Best Match 25) is the standard algorithm for keyword-based document ranking. It is what Google used before neural search, what Elasticsearch uses by default, and what Klevu (Solr) is built on. The "25" refers to the 25th iteration of tuning the formula.
+
+what is custom NER model
+NER stands for Named Entity Recognition. It is a type of NLP model that reads text and labels each word or phrase with a category.
+
+General NER (trained on news/Wikipedia):
+"USPA polo t-shirt long sleeve white under 1000"
+  USPA          → ORGANIZATION
+  polo t-shirt  → (not recognized as entity)
+  white         → (not recognized)
+  1000          → NUMBER
+
+Custom NER (trained on your product search data):
+"USPA polo t-shirt long sleeve white under 1000"
+  USPA          → BRAND
+  polo t-shirt  → CATEGORY
+  long sleeve   → PRODUCT_TYPE
+  white         → COLOR
+  1000          → PRICE_MAX
+
+
+what is kNN
+
+kNN means "find the k closest items to this query." In the context of vector search, it means finding the k product vectors most similar to the query vector.
+
+
+k = 10  →  find the 10 nearest neighbors (most similar products)
+k = 100 →  find the 100 nearest neighbors
+That's the whole concept. "Nearest" is measured by vector distance — cosine distance or Euclidean distance.
+
+kNN = sequential vector search
+ANN = indexed vector search (less accuracy then kNN faster then kNN, uses HNSW,IVF,LSH)
+
+what is cohere Rerank
+
+Cohere Rerank is a managed API that wraps a cross-encoder re-ranking model. You send it a query and a list of text documents, it returns relevance scores for each document. One API call, no infrastructure to manage.
+
+Term	    One Line
+ONNX        model (self-hosted)	Run your AI model on your own server — no API calls, no cold starts, 5–20ms latency
+BM25	    The standard keyword ranking algorithm — rewards rare words, penalizes repetition, used by Elasticsearch/Solr
+Custom      NER	A BERT model trained on your own data to label query words as BRAND, CATEGORY, COLOR, PRICE etc.
+kNN	        Find the k most similar vectors to the query vector — the core operation of semantic search
+Cohere      Rerank	Managed cross-encoder API — sends (query, documents) together, returns accurate relevance scores
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+why node.js + fastify and not any other language or framework is this correct tech stack
+fastify is 5-7x faster than express and java spring boot/go will be overkill for this project
+
+why we need elastic search what is the core difference between elastic search and pg vector usecase and working
+
+The Core Conceptual Difference
+
+pgvector:       "I am a relational database. I can also store vectors."
+Elasticsearch:  "I am a search engine. I do nothing else but search, really well."
+pgvector is an extension bolted onto Postgres. Postgres was designed in 1986 to store and query relational data — rows, joins, transactions. Vector search was added later as a plugin.
+
+Elasticsearch was designed from the ground up in 2010 with one purpose: full-text search at scale. Every data structure, every algorithm, every API was built for search. It is built on Lucene, the industry standard search library that Google's engineers helped design.
+
+Head-to-Head on Each Search Component
+Keyword / BM25 Search:
+
+
+pgvector (postgres tsvector):
+  - Handles stemming (running → run), stop words, basic ranking
+  - tsvector + plainto_tsquery — good for most cases
+  - Limited field boosting (title match = body match in score)
+  - Language: english, simple, a few others
+  - Config: almost none
+
+Elasticsearch:
+  - Tunable k1 (term saturation) and b (length normalization)
+  - Per-field boosting: title^3 body^1 (title match worth 3× more)
+  - Custom analyzers: lowercase, stemming, ASCII folding, edge n-grams
+  - 30+ built-in language analyzers
+  - Query-time synonyms, index-time synonyms
+  - Winner: clearly better, more control
+Vector / Semantic Search:
+
+
+pgvector:
+  - HNSW and IVF indexes
+  - Cosine, L2, inner product distance
+  - Filtered ANN (WHERE clause + vector search)
+  - Good performance, well-tested
+
+Elasticsearch kNN:
+  - Also HNSW
+  - Also cosine/L2/dot product
+  - Filtered kNN built in
+  - Similar performance
+
+Winner: roughly equal — both use HNSW, both work well
+Faceted Navigation (the big one):
+
+This is where Elasticsearch absolutely dominates. When a user searches and you need to show filter options with counts:
+
+
+Search: "polo t-shirt"
+Facets returned:
+  Brand: [USPA (45), Polo Ralph Lauren (23), Lacoste (18)]
+  Color: [White (32), Blue (28), Black (19)]
+  Price: [Under 500 (12), 500-1000 (38), Over 1000 (36)]
+  Size:  [S (28), M (45), L (39), XL (22)]
+
+-- pgvector way: multiple slow GROUP BY queries
+SELECT metadata->>'brand', COUNT(*)
+FROM search_entities
+WHERE project_id = $1 AND search_text @@ to_tsquery($2)
+GROUP BY metadata->>'brand';
+-- Repeat for color, price ranges, size...
+-- Each is a separate sequential scan on the filtered results
+
+// Elasticsearch way: one query, aggregations computed simultaneously
+{
+  "query": { "match": { "title": "polo t-shirt" } },
+  "aggs": {
+    "brands": { "terms": { "field": "brand" } },
+    "colors": { "terms": { "field": "color" } },
+    "price_ranges": { "range": { "field": "price", "ranges": [...] } },
+    "sizes": { "terms": { "field": "size" } }
+  }
+}
+// Returns search results + all facet counts in ONE query, milliseconds
+Elasticsearch computes all aggregations in a single pass using pre-built data structures. Postgres runs separate GROUP BY queries. At 100k+ products, this difference is 10–100×.
+
+Scaling:
+
+
+pgvector:
+  - Single Postgres instance
+  - Read replicas for read scaling
+  - Good to ~1M-10M rows with tuned indexes
+  - Vertical scaling (bigger machine)
+
+Elasticsearch:
+  - Distributed by design
+  - Horizontal sharding across many nodes
+  - Handles billions of documents
+  - Add nodes without downtime
+  - Built-in replication and failover
+Operational Complexity:
+
+
+pgvector:
+  - Just Postgres. You already have it (Supabase)
+  - Zero extra infrastructure
+  - Simple
+
+Elasticsearch:
+  - Separate system to deploy (Docker, cloud, or Elastic Cloud)
+  - JVM memory tuning required
+  - Index management, shard sizing, mapping decisions
+  - More complex to operate
+Hybrid Search:
+
+
+pgvector:
+  - Run keyword, fuzzy, vector queries separately
+  - Merge in application code (what your current RRF does)
+  - You maintain the fusion logic
+
+Elasticsearch (v8.14+):
+  - Native hybrid search built in
+  - RRF available as a native option
+  - One query returns hybrid-ranked results
+The Decision Framework
+
+Stay with pgvector when:
+  - Catalog < 50k products per tenant
+  - Search latency < 150ms
+  - Facets are simple (few filters, small result sets)
+  - No dedicated search infra team
+
+Switch to Elasticsearch when:
+  - Catalog > 50k-100k products per tenant (per project)
+  - Search latency > 200ms
+  - Need dynamic facets with accurate counts at scale
+  - Need better full-text ranking quality
+  - Need horizontal scaling
+  - Need per-index synonym management
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+assume I want to setup klevu search and do not know anything
+about klevu even do not know what is search 
+tell me in detail how will I do it from contacting 
+klevu to actually make the klevu working as my site's 
+search engine
+
+What Klevu Actually Is (Before Anything Else)
+Klevu is a SaaS (Software as a Service) product. You do not install software on your server. You pay a monthly subscription, and Klevu runs everything on their own servers. Your website just connects to it.
+
+Think of it like this:
+
+Your website = a shop
+Your products = items in the shop
+Klevu = a specialist search company you hire to manage your search box
+You send them your product list, they handle everything search-related
+Step 1: Contacting Klevu and Signing Up
+Go to klevu.com. You will see two paths:
+
+Path A — Self-serve (Shopify or BigCommerce):
+If your store runs on Shopify or BigCommerce, Klevu has a native app in those app stores. You can install it directly, no sales conversation needed. Trial period usually 14–30 days free.
+
+Path B — Sales-assisted (Magento, custom platform, enterprise):
+If you have a custom-built website (like this project), you click "Request a Demo" or "Contact Sales." A Klevu account executive will:
+
+Schedule a 30-minute call
+Ask about your catalog size, monthly traffic, current search problems
+Show you a live demo
+Propose a pricing plan
+Typical pricing (2025–2026):
+
+Small catalog (< 50k products): ~$500–$800/month
+Medium catalog (50k–500k): ~$1,000–$2,000/month
+Enterprise (500k+, multiple stores): $3,000+/month, custom negotiation
+After signing up you receive:
+
+Access to the Klevu Merchant Center (their web dashboard)
+A Merchant ID (identifies your store)
+A REST API Key (authenticates your requests)
+A Search endpoint URL (where your search queries are sent)
+Step 2: Getting Your Products Into Klevu
+This is the most important step. Klevu cannot search your products until they have your product data. There are three ways to do it.
+
+Method A: Platform Plugin (Shopify / Magento / BigCommerce)
+Klevu has official plugins for the major e-commerce platforms. You install the plugin, enter your Klevu API key, and it automatically:
+
+Pulls your entire product catalog into Klevu
+Syncs new/updated/deleted products in real time
+No manual work needed
+Method B: XML/JSON Product Feed (custom platforms)
+You create a product feed — a file that describes all your products — and give Klevu the URL. Klevu fetches it on a schedule (every hour, every 6 hours, etc.).
+
+What the feed looks like (JSON format):
+
+
+[
+  {
+    "id": "IMTRA-NAV-003",
+    "name": "Marine GPS Chartplotter 7 inch",
+    "description": "7 inch chartplotter with multi-colour display, GPS, navigation features",
+    "price": 45000,
+    "salePrice": 38000,
+    "currency": "INR",
+    "url": "https://yourstore.com/products/imtra-nav-003",
+    "image": "https://yourstore.com/images/imtra-nav-003.jpg",
+    "category": "Marine Electronics > Navigation > Chartplotters",
+    "brand": "Imtra",
+    "sku": "IMTRA-NAV-003",
+    "inStock": true,
+    "stockCount": 12,
+    "color": "Black",
+    "attributes": {
+      "screenSize": "7 inch",
+      "connectivity": "GPS, WiFi",
+      "type": "Chartplotter"
+    }
+  },
+  ...more products
+]
+Method C: Klevu Indexing API (real-time, for custom platforms)
+Instead of a file, you call Klevu's API directly whenever a product changes in your database:
+
+
+POST https://indexing.ksearchnet.com/v1/products
+Authorization: Bearer your-api-key
+Content-Type: application/json
+
+{
+  "records": [ { ...product data } ]
+}
+This is real-time — a product updated in your DB appears in Klevu search within seconds. This is what a production system like yours would use.
+
+What Klevu Does After Receiving Your Products
+Once your products arrive, Klevu's pipeline runs automatically (takes minutes to a few hours for large catalogs):
+
+
+Your product: "Marine GPS Chartplotter 7 inch"
+        ↓
+[Klevu's NLP enrichment pipeline]
+        ↓
+Enriched document:
+  name: "Marine GPS Chartplotter 7 inch"
+  enriched_search: "chartplotter GPS navigation marine electronics 
+                    boat chart plotter chart-plotter multifunction 
+                    display MFD navigation system waypoints"
+  extracted_attributes:
+    category: "chartplotter"
+    type: "marine electronics"
+    screen_size: "7 inch"
+        ↓
+[Indexed into Solr with BM25 + vectors]
+This enrichment is invisible to you — it happens behind the scenes. The result is that searching "chart plot" or "naviation system" (with typo) will still find your product.
+
+Step 3: Adding Klevu to Your Website Frontend
+After your products are indexed, you connect your website to Klevu. This is done by adding Klevu's JavaScript to your website.
+
+The Basic Integration
+Add to your HTML <head>:
+
+
+<script type="module" src="https://js.klevu.com/klevu-ui/latest/klevu-ui/klevu-ui.esm.js"></script>
+Initialize Klevu with your keys:
+
+
+import { KlevuConfig } from '@klevu/core';
+
+KlevuConfig.init({
+  url: 'https://eucs20v2.ksearchnet.com/cs/v2/search',  // your assigned endpoint
+  apiKey: 'your-klevu-api-key'
+});
+What Klevu's JavaScript Handles Automatically
+Once initialized, Klevu's SDK provides ready-to-use UI components:
+
+Autocomplete / Search-as-you-type:
+
+
+<!-- Drop this in your HTML where the search box should appear -->
+<klevu-search-field
+  placeholder="Search products..."
+  show-suggestions="true"
+  suggestions-count="5">
+</klevu-search-field>
+The moment a user types in this box:
+
+Klevu sends the partial query to their servers
+Gets back product suggestions + category suggestions + popular queries
+Displays them as a dropdown instantly (~50ms)
+Search Results Page:
+
+
+<klevu-search-landing-page
+  search-url-param="q"
+  show-filters="true"
+  products-per-page="24">
+</klevu-search-landing-page>
+This renders a full search results page with:
+
+Product grid
+Filter sidebar (facets auto-generated from your product attributes)
+Sort options (relevance, price, newest)
+Pagination
+All of this with zero custom code. You drop the HTML tags, Klevu handles the search queries, results rendering, filter logic, and analytics tracking.
+
+The Klevu Search Query (What Happens Behind the Scenes)
+When a user searches "wireless headphones under 5000", your browser sends this to Klevu's servers:
+
+
+POST https://eucs20v2.ksearchnet.com/cs/v2/search
+{
+  "context": { "apiKeys": ["your-api-key"] },
+  "recordQueries": [{
+    "id": "search",
+    "typeOfRequest": "SEARCH",
+    "settings": {
+      "query": { "term": "wireless headphones under 5000" },
+      "limit": 24,
+      "offset": 0,
+      "searchPrefs": ["searchAllFields"],
+      "typeOfRecords": ["KLEVU_PRODUCT"]
+    },
+    "filters": {
+      "filtersToReturn": { "enabled": true }
+    }
+  }]
+}
+Klevu's servers process it (NLP parsing, BM25 + vector search, behavioral re-ranking) and return:
+
+
+{
+  "queryResults": [{
+    "id": "search",
+    "records": [
+      {
+        "id": "PROD-001",
+        "name": "Sony WH-1000XM5 Wireless Headphones",
+        "price": "4999",
+        "image": "...",
+        "url": "...",
+        "score": 0.94
+      }
+    ],
+    "meta": { "totalResultsFound": 47, "noOfPages": 2 },
+    "filters": [
+      { "key": "brand", "label": "Brand", "options": [{"name": "Sony", "count": 12}, ...] },
+      { "key": "price", "label": "Price", "options": [...range buckets...] }
+    ]
+  }]
+}
+Your website receives this and displays it. The Klevu JavaScript SDK handles all the rendering automatically.
+
+Step 4: Configuring Klevu in the Merchant Center Dashboard
+After the technical integration, you log into merchantcenter.klevu.com and configure search behavior — no code required.
+
+Synonyms:
+
+
+"telly" = "television" = "TV" = "smart TV"
+"sofa" = "couch" = "settee"
+Searching any one returns results for all.
+Boosting Rules:
+
+
+Rule: If product.inStock = true → boost score by 30%
+Rule: If product.discount > 20% → boost by 20%
+Rule: If product.rating > 4.5 → boost by 15%
+Pinning / Merchandising:
+
+
+Query "summer sale" → always show product ID SALE-BANNER at position 1
+Query "shoes" → always show Nike Air Max at position 1 for the next 7 days
+Banners:
+
+
+Query contains "sale" → show banner image /banners/sale-header.jpg above results
+Redirects:
+
+
+Query "contact us" → redirect to /contact (not search results)
+Query "return policy" → redirect to /returns
+Zero Result Queries:
+Dashboard shows you every search that returned 0 results — "marine radar 12nm", "inflatable fender 25cm" etc. You use this list to add synonyms or new products.
+
+Step 5: Analytics — What Klevu Tracks Automatically
+The Klevu JavaScript SDK automatically tracks every user action and sends it back to Klevu:
+
+Event	What it records
+Search performed	Query text, result count, timestamp
+Product clicked	Which product, at what position
+Add to cart	From which search query
+Purchase	Product purchased after which search
+Filter applied	Which filter, which value
+Zero results	Query that found nothing
+Klevu uses all of this to continuously improve rankings for your store. After 2–4 weeks of real traffic, results start improving automatically because Klevu's model learns which products your users actually buy.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+can you give me a detailed view of building blocks of the search engine
+like this first will be the SDK/frontend 2nd will be API endpoint 3rd will 
+be let's say query parser this is just example tell me this view and after give me detail of each block
+
+Search Engine Building Blocks — Complete Architecture
+The Layered View
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  LAYER 1 — CLIENT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  [ JS SDK / Search Widget ]   [ Mobile SDK ]   [ Direct API ]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  LAYER 2 — ENTRY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  [ API Gateway ]  →  [ Auth Middleware ]  →  [ Rate Limiter ]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  LAYER 3 — INTELLIGENCE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  [ Query Parser ]  →  [ Intent Canonicalizer ]  →  [ Synonym Expander ]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  LAYER 4 — SEARCH CORE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  [ Search Orchestrator ]
+       ↓           ↓           ↓
+  [Keyword]   [Fuzzy]   [Semantic]   ← 3 parallel branches
+       ↓           ↓           ↓
+  [ RRF Fusion ]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  LAYER 5 — RANKING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  [ Cross-Encoder Re-ranker ]  →  [ LTR Model ]  →  [ Behavioral Boosts ]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  LAYER 6 — BUSINESS LOGIC
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  [ Merchandising Rules ]  →  [ Response Formatter ]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  LAYER 7 — DATA
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  [ Search Index ]   [ Cache (Redis) ]   [ Relational DB ]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  LAYER 8 — INGESTION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  [ Feed Ingestion API ]  →  [ Catalog Enricher ]  →  [ Embedding Service ]
+                          →  [ Job Queue (BullMQ) ]  →  [ Index Writer ]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  LAYER 9 — LEARNING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  [ Analytics Collector ]  →  [ Analytics Store ]  →  [ ML Pipeline ]
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  LAYER 10 — MANAGEMENT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  [ Admin Dashboard ]   [ Tenant Manager ]   [ Health Monitor ]
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Layer 1 — Client
+Block 1: JS SDK / Search Widget
+What it is: A JavaScript library you give to every client website. They drop it in, configure with their API key, and get a fully working search UI with zero custom code.
+
+What it does:
+
+Renders the search input box
+Sends keystrokes to the autocomplete endpoint as the user types
+Sends the final query to the search API on submit
+Renders results, facets, pagination
+Captures every user interaction (impressions, clicks, add-to-cart) and fires analytics events back
+What it looks like technically:
+
+
+<!-- Client adds this to their website -->
+<script src="https://cdn.yoursearch.com/sdk/v1/search-sdk.min.js"></script>
+
+<search-widget
+  api-key="aise_xxxxx"
+  results-per-page="24"
+  show-facets="true"
+  theme="light">
+</search-widget>
+Internally the SDK:
+
+
+User types "polo t" →
+  debounce 150ms →
+  GET /suggest?q=polo+t&project=ec_imtra →
+  show dropdown: ["polo t-shirt", "polo tie", "polo collar shirt"]
+
+User presses Enter / clicks Search →
+  POST /search { query: "polo t-shirt", limit: 24 } →
+  render results grid + filter sidebar
+  
+User clicks product #3 →
+  POST /events/click { source_id, position: 3, query, session_id }
+  → navigate to product page
+Status in your project: Not built. You have the API — you need the SDK wrapper.
+
+Block 2: Mobile SDK
+What it is: Same concept as the JS SDK but for iOS (Swift) and Android (Kotlin). Native search UI components for mobile apps.
+
+What it does: Same as JS SDK — autocomplete, search results, facets, analytics events — but as native mobile components.
+
+Status in your project: Future. Build JS SDK first.
+
+Layer 2 — Entry
+Block 3: API Gateway
+What it is: The single entry point for all requests. Before a request reaches any search logic, it passes through the gateway.
+
+What it handles:
+
+Routing: /search → search handler, /suggest → autocomplete handler, /ingest → ingestion handler
+TLS termination: Handles HTTPS so your app code doesn't need to
+Request/response logging: Log every request with timing
+CORS: Allow browser requests from client domains
+Request size limits: Reject payloads over 1MB to prevent abuse
+In your project: Fastify itself acts as the API gateway. At larger scale this would be a dedicated Nginx or AWS API Gateway layer in front of your Fastify instances.
+
+Block 4: Auth Middleware
+What it is: Validates every request has a legitimate API key and resolves which tenant (project) it belongs to.
+
+What it does:
+
+
+Request arrives with header: X-API-Key: aise_a3f8c2...
+        ↓
+Hash the key: SHA-256("aise_a3f8c2...") → "d9e7f3..."
+        ↓
+Lookup in projects table: WHERE key_hash = "d9e7f3..." AND status = 'active'
+        ↓
+Found: project_id = "ec_imtra"
+        ↓
+Attach project to request: request.project = { id: "ec_imtra", ... }
+        ↓
+All downstream code uses request.project.id — never trusts user-supplied project_id
+Why this matters: Every search query, every ingest, every analytics event is scoped to the resolved project. A client cannot accidentally (or deliberately) access another client's data.
+
+Status in your project: Built. Lives in src/plugins/auth.js.
+
+Block 5: Rate Limiter
+What it is: Prevents a single client from sending too many requests and degrading service for others.
+
+What it does:
+
+
+ec_imtra: 1000 search requests per minute allowed
+  - Request 1–1000 in 60s: pass through
+  - Request 1001:           return HTTP 429 Too Many Requests
+How it works with Redis:
+
+
+// Every request: increment a counter keyed by project_id
+const key = `rate:${projectId}:${Math.floor(Date.now() / 60000)}`; // per-minute bucket
+const count = await redis.incr(key);
+await redis.expire(key, 60);
+
+if (count > LIMIT) {
+  reply.code(429).send({ error: 'Rate limit exceeded' });
+  return;
+}
+Status in your project: Not built. Fastify has a @fastify/rate-limit plugin that adds this in minutes.
+
+Layer 3 — Intelligence
+Block 6: Query Parser
+What it is: Converts a raw natural language query string into structured intent — filters, sort order, clean search text.
+
+What it does:
+
+
+Input:  "uspa white polo tsirt long sliv under 1000 cheapest"
+        ↓
+Output: {
+  brand:      "USPA",
+  category:   "polo tshirts",
+  type:       "long sleeve",
+  color:      "white",          (or ambiguous — see Block 7)
+  price_max:  1000,
+  sort:       { field: "price", direction: "asc" },  // "cheapest"
+  clean_query: "polo tshirt"    // what's left after extracting all attributes
+}
+Two approaches (discussed earlier):
+
+Rule-based regex (current): fast, free, breaks on typos and unknown patterns
+LLM extraction (recommended next): Claude Haiku reads the query, outputs JSON matching a strict schema, handles typos + inference
+Status in your project: Built as rule-based in src/lib/query-parser.js. LLM layer is the next upgrade.
+
+Block 7: Intent Canonicalizer
+What it is: Takes the parsed intent and produces a deterministic, normalized form — so two different phrasings of the same intent produce identical output and hit the same cache entry.
+
+What it does:
+
+
+Query A: "uspa polo tsart long sliv in 1000"
+  Parsed: { brand: "USPA", category: "polo tshirts", type: "long sleeve", price_max: 1000 }
+
+Query B: "polo tshirt with long sliv uspa brand under 1000"
+  Parsed: { brand: "USPA", category: "polo tshirts", type: "long sleeve", price_max: 1000 }
+
+Canonical fingerprint of both:
+  "brand=uspa|category=polo tshirts|price_max=1000|type=long sleeve"
+  → hash: "a3f8c2d9..."
+  → same Redis cache key
+  → both return cached result after first search
+Also handles ambiguity:
+
+Flags terms with multiple valid interpretations
+Routes ambiguous terms to semantic search instead of hard filters
+Optionally generates two interpretation branches and unions results
+Status in your project: Not built as a separate block. Currently the query parser and intent building are merged. Should be split.
+
+Block 8: Synonym Expander
+What it is: Before searching, expands the query with known synonyms so products described differently are still found.
+
+What it does:
+
+
+Query: "drape"
+        ↓
+Synonym lookup for project ec_imtra:
+  drape → [curtain, blind, window treatment, shade]
+        ↓
+Expanded keyword query:
+  "drape OR curtain OR blind OR window treatment OR shade"
+Two synonym sources:
+
+Manual — merchant configures in admin dashboard ("tv" = "television")
+Auto-discovered — from click data: users who searched "drape" clicked on "curtain" products → auto-add synonym
+Status in your project: Not built. Needs a synonyms table and a query expansion step before the keyword search branch.
+
+Layer 4 — Search Core
+Block 9: Search Orchestrator
+What it is: The coordinator that takes the parsed intent and manages all three search branches in parallel.
+
+What it does:
+
+
+Receives: { clean_query, filters, embedding, limit, projectId }
+        ↓
+Fires all three in parallel:
+  Promise.all([
+    runKeywordSearch(query, filters, limit × 3),
+    runFuzzySearch(query, filters, limit × 3),
+    runSemanticSearch(embedding, filters, limit × 3)
+  ])
+        ↓
+Receives three result sets
+        ↓
+Passes to RRF Fusion
+The limit × 3 (candidateLimit) is important — you fetch more than you'll return because RRF will filter and re-rank them. Fetching 30 to return 10 is the standard approach.
+
+Status in your project: Built. The searchRecords() function in src/lib/search.js.
+
+Block 10: Keyword Search Branch
+What it is: Traditional full-text search using BM25 / tsvector. Finds products where the query words appear in the title or body.
+
+How it works:
+
+
+Clean query: "polo tshirt"
+        ↓
+Convert to search tokens: to_tsquery('polo & tshirt')
+        ↓
+Find documents where search_text @@ query
+        ↓
+Rank by ts_rank_cd() — considers term frequency, position, proximity
+        ↓
+Return: [ { source_id, title, keyword_score }, ... ]
+Best at: Exact matches, brand names, model numbers, SKUs, specific technical terms.
+Worst at: Typos, synonyms, semantic meaning.
+
+Status in your project: Built in src/lib/search.js:98.
+
+Block 11: Fuzzy Search Branch
+What it is: Trigram similarity search that finds products even when query words are partially misspelled or abbreviated.
+
+How it works:
+
+
+Query: "polo tsart"  (typo: tsart instead of t-shirt)
+        ↓
+Trigram breakdown of "tsart": [tsa, sar, art]
+        ↓
+Compare against trigrams of all product titles
+        ↓
+word_similarity("tsart", "polo t-shirt") = 0.62  ← above threshold of 0.3
+word_similarity("tsart", "polo jacket") = 0.08   ← below threshold, excluded
+        ↓
+Return products above similarity threshold
+Best at: Typos, abbreviations, partial words, casual spelling.
+Worst at: Completely different words that mean the same thing.
+
+Status in your project: Built in src/lib/search.js:124.
+
+Block 12: Semantic Search Branch
+What it is: Vector similarity search. Finds products that mean the same thing as the query even if no words match.
+
+How it works:
+
+
+Clean query: "polo tshirt"
+        ↓
+[Embedding model] → [0.12, -0.45, 0.87, ...]  (384 numbers)
+        ↓
+HNSW index: find 100 product vectors closest to query vector
+        ↓
+1 - (embedding <=> query_vector) = semantic_score
+        ↓
+Return products above 0.2 semantic threshold
+Best at: Conceptual matches, synonyms, related products, cross-language.
+Worst at: Typos in the raw query (before LLM correction), exact model numbers.
+
+Status in your project: Built in src/lib/search.js:162.
+
+Block 13: RRF Fusion
+What it is: Combines results from all three branches into one ranked list using Reciprocal Rank Fusion.
+
+How it works:
+
+
+Each product gets a score from each branch based on its rank position:
+  score = 1 / (k + rank)   where k = 60
+
+Product A appeared in all three branches:
+  keyword rank 3:  1/(60+3)  = 0.0159
+  fuzzy rank 1:    1/(60+1)  = 0.0164
+  semantic rank 2: 1/(60+2)  = 0.0161
+  RRF total:       0.0484    ← appears in all 3, high confidence
+
+Product B appeared in keyword only:
+  keyword rank 1:  1/(60+1)  = 0.0164
+  RRF total:       0.0164    ← only one signal
+
+Product A ranks higher even though Product B had better keyword rank.
+Agreement across branches = higher confidence = higher ranking.
+Why RRF: It does not require you to know the relative importance of each branch. It just asks: "does this product appear in multiple branches?" Products that multiple search approaches agree on are most likely truly relevant.
+
+Status in your project: Built in src/lib/search.js:194.
+
+Layer 5 — Ranking
+Block 14: Cross-Encoder Re-Ranker
+What it is: A neural model that reads the query and each candidate product together and produces a precise relevance score.
+
+How it works:
+
+
+Take top 100 from RRF
+        ↓
+For each product, feed to cross-encoder:
+  input: "polo tshirt long sleeve [SEP] USPA Men's Polo T-Shirt Short Sleeve Blue"
+  output: relevance score = 0.31  ← reads both, understands "long sleeve" doesn't match
+        ↓
+  input: "polo tshirt long sleeve [SEP] USPA Men's Polo T-Shirt Long Sleeve White"
+  output: relevance score = 0.94  ← correct match
+        ↓
+Re-sort 100 by cross-encoder score
+Return top 10-20
+Why after RRF and not instead of it: Cross-encoders are too slow to run on millions of products. Run them on the 100 candidates that RRF already shortlisted — best of both worlds.
+
+Status in your project: Not built. Next high-priority block. Use Cohere Rerank API.
+
+Block 15: LTR Model (Learning to Rank)
+What it is: A machine learning model trained on your own click data that learns optimal ranking weights from real user behavior.
+
+How it works:
+
+
+For each (query, product) pair, build a feature vector:
+  [keyword_score, fuzzy_score, semantic_score, cross_encoder_score,
+   price_in_range, brand_match, in_stock, ctr_for_this_query, purchase_rate, rating]
+        ↓
+LightGBM ranker predicts final score
+        ↓
+Re-sort by LTR score
+The LTR model learns things like: "for this project, when brand_match=1 and cross_encoder_score > 0.8, that product gets clicked 80% of the time — rank it first." RRF cannot learn this.
+
+Status in your project: Not built. Build after 3–6 months of click data accumulation.
+
+Block 16: Behavioral Boosts
+What it is: Simple score multipliers applied based on real-time business signals before full LTR is available.
+
+What it does:
+
+
+For each candidate:
+  if is_promoted:     score × 1.3
+  if discount > 20%:  score × 1.2
+  if delivery <= 2d:  score × 1.15
+  if rating > 4.5:    score × 1.1
+  if stock < 5:       score × 1.05  (urgency)
+Cruder than LTR but instant to implement and effective.
+
+Status in your project: Not built. Add to fuseResults() in search.js.
+
+Layer 6 — Business Logic
+Block 17: Merchandising Rules Engine
+What it is: An explicit override system where merchants configure rules that take priority over algorithmic ranking.
+
+What it handles:
+
+
+Rules stored in merchandising_rules table:
+  - Pin: "For query 'chartplotter', always show IMTRA-NAV-003 at position 1"
+  - Boost: "Boost all products tagged 'sale' by 50%"
+  - Inject: "Show a promoted product at position 3 for every search"
+  - Ban: "Never show product DISC-001 in any search results"
+  - Redirect: "If query = 'contact', redirect to /contact-us"
+  - Banner: "Show banner image for queries containing 'sale'"
+Applied last — after all algorithmic ranking — because they represent explicit business decisions.
+
+Status in your project: Not built. Needs merchandising_rules table and a post-ranking pass.
+
+Block 18: Response Formatter
+What it is: Shapes the final results into the API response format before returning to the client.
+
+What it does:
+
+
+Internal result object:
+  { source_id, title, body, metadata, keyword_score, semantic_score, rrf_score, ... }
+        ↓
+Client-facing response:
+  {
+    query: "polo tshirt",
+    original_query: "uspa polo tsart long sliv under 1000",
+    total_results: 47,
+    page: 1,
+    results: [
+      {
+        id: "USPA-001",
+        title: "USPA Polo T-Shirt Long Sleeve White",
+        price: 899,
+        image: "...",
+        url: "...",
+        in_stock: true,
+        relevance_score: 0.94
+      }
+    ],
+    facets: { brand: [...], color: [...], price_ranges: [...] },
+    search_id: "uuid-for-analytics"  ← used to tie click events to this search
+  }
+Status in your project: Partially done in src/app.js:75. Needs facets and search_id added.
+
+Layer 7 — Data
+Block 19: Search Index
+What it is: Where all product data is stored in a format optimized for search. Not the same as your relational database.
+
+What lives here:
+
+
+search_entities table (current: Postgres + pgvector):
+  - id, project_id, source_id
+  - title, body
+  - search_text (tsvector — for keyword search)
+  - embedding (vector(384) — for semantic search)
+  - metadata (JSONB — for filter queries)
+  - created_at
+Future (Elasticsearch):
+
+
+products index:
+  - All the above fields
+  - title field with custom analyzer (stemming, synonyms)
+  - embedding field with kNN index
+  - All metadata fields as keyword fields for aggregations
+Status in your project: Built in Supabase. search_entities + search_entities_ec_imtra partition exist with real data.
+
+Block 20: Cache Layer (Redis)
+What it is: An in-memory key-value store that sits in front of everything expensive and slow.
+
+What gets cached:
+
+What	Key pattern	TTL	Savings
+Query embeddings	embed:{hash(query)}	24h	Skip HF API call (~300ms)
+LLM parsed intent	parse:{hash(query)}	7 days	Skip Claude Haiku call (~150ms)
+Canonical fingerprint results	results:{project}:{fingerprint}	5 min	Skip entire search
+Synonyms table	synonyms:{project_id}	1h	Skip DB lookup
+Merchandising rules	rules:{project_id}	15 min	Skip DB lookup
+CTR per query-product	ctr:{project}:{query_hash}:{source_id}	1h	Skip analytics query
+Status in your project: Not built. Upstash Redis is the recommended choice (serverless, works with Supabase).
+
+Block 21: Relational Database (PostgreSQL)
+What it is: Stores everything that is not the search index — project metadata, API keys, configuration, analytics, rules.
+
+What lives here:
+
+
+projects            — tenants, API keys, status
+schema_migrations   — migration tracking
+synonyms            — per-project synonym pairs
+merchandising_rules — boost/pin/ban/redirect rules
+metadata_schema     — which fields are filterable/facetable per project
+search_events       — every search query logged
+search_clicks       — every result click logged
+query_product_stats — aggregated CTR and purchase rates
+Status in your project: projects and schema_migrations exist. Rest not created yet.
+
+Layer 8 — Ingestion
+Block 22: Feed Ingestion API
+What it is: The endpoint clients call (or that your scheduler calls) to push product data into the search engine.
+
+What it does:
+
+
+POST /ingest
+{
+  "records": [
+    {
+      "source_id": "PROD-001",
+      "title": "USPA Polo T-Shirt",
+      "body": "Men's polo collar t-shirt...",
+      "metadata": { "brand": "USPA", "price": 899, "in_stock": true }
+    }
+  ],
+  "mode": "upsert"  // or "delete" or "full_replace"
+}
+Receives the records, validates them, queues them for async processing.
+
+Status in your project: Not built. Highest priority missing block.
+
+Block 23: Catalog Enricher
+What it is: Uses Claude Haiku to enrich product text before embedding — adds synonyms, related terms, category hierarchy — so the product embedding is richer and more findable.
+
+What it does:
+
+
+Input:  "USPA Polo T-Shirt" + "Men's polo collar cotton t-shirt"
+        ↓
+[Claude Haiku prompt: "Add 15-20 related search terms for this product"]
+        ↓
+Output enrichment: "polo collar, polo neck, collared shirt, casual top,
+                    menswear, everyday wear, cotton tee, smart casual,
+                    USPA brand, summer shirt, half sleeve, short sleeve"
+        ↓
+Embed: title + body + enrichment = much richer vector
+This is how Klevu does catalog-side NLP enrichment. You pay the LLM cost once at ingest — every future search against that product benefits.
+
+Status in your project: Not built. Add as a step in the ingestion worker.
+
+Block 24: Embedding Service
+What it is: Converts text to vectors. Used at both ingest time (for products) and search time (for queries).
+
+At ingest: Takes enriched product text → returns 384-dim vector → stored in search_entities.embedding
+At search: Takes clean query text → returns 384-dim vector → used for HNSW search
+
+Status in your project: Built for query time in src/lib/embeddings.js. Not yet called at ingest time (because ingest isn't built).
+
+Block 25: Job Queue (BullMQ)
+What it is: An async task queue that decouples receiving products from processing them. Ingest API receives a batch of 1000 products, immediately returns 200 OK, processes them in the background.
+
+Why needed:
+
+
+Without queue:
+  POST /ingest (1000 products)
+  → enrich 1000 × 150ms = 150 seconds
+  → embed 1000 × 100ms = 100 seconds
+  → HTTP timeout after 30 seconds ← broken
+
+With queue:
+  POST /ingest (1000 products)
+  → queue 1000 jobs instantly
+  → return 200 OK immediately
+  → workers process jobs in background
+  → each job: enrich → embed → upsert (1-2 seconds each)
+  → 1000 jobs done in ~15 minutes with 5 parallel workers
+Status in your project: Not built. BullMQ + Redis is the standard choice.
+
+Layer 9 — Learning
+Block 26: Analytics Collector
+What it is: The mechanism that captures every user interaction and stores it for analysis and model training.
+
+What it captures:
+
+
+Every search:
+  INSERT INTO search_events (project_id, query_raw, query_parsed,
+    result_count, top_result_ids, filters_applied, latency_ms)
+
+Every click:
+  INSERT INTO search_clicks (project_id, event_id, source_id, click_rank)
+
+Every purchase (from client webhook):
+  UPDATE search_clicks SET purchased = true WHERE ...
+These inserts are fire-and-forget — they happen asynchronously after the response is already sent. Never blocks the search response.
+
+
+// In the search handler, after sending response:
+setImmediate(() => {
+  insertSearchEvent(projectId, query, results, latencyMs);
+});
+Status in your project: Tables designed in notes.txt, not created or populated.
+
+Block 27: Analytics Store + Dashboard
+What it is: Where analytics data lives and the interface to query it.
+
+Key metrics:
+
+Zero-result queries — searches that returned nothing (catalog gaps)
+Low-click queries — results shown but rarely clicked (bad ranking)
+High-exit queries — users searched and left (dissatisfied)
+Trending queries — rising search terms (new demand)
+CTR by position — is position 1 getting most clicks? (validates ranking)
+Technology: PostgreSQL initially, ClickHouse at scale (100× faster for time-series aggregations).
+
+Status in your project: Not built.
+
+Block 28: ML Pipeline
+What it is: The offline batch process that uses accumulated data to improve the search models over time.
+
+Three jobs it runs:
+
+Job A — Synonym Discovery (weekly):
+
+
+SELECT e.query_raw, s.title, COUNT(*) as clicks
+FROM search_clicks c
+JOIN search_events e ON e.id = c.event_id
+JOIN search_entities s ON s.source_id = c.source_id
+GROUP BY e.query_raw, s.title
+HAVING COUNT(*) > 10
+High-CTR (query → product) pairs reveal synonyms. Auto-insert into synonyms table.
+
+Job B — LTR Model Retraining (monthly):
+Extract feature vectors from click logs. Label: clicked=2, purchased=3, shown but ignored=0. Train LightGBM ranker. Deploy new model.
+
+Job C — Embedding Fine-Tuning (quarterly):
+Build (query, clicked_product, ignored_product) triplets from click data. Fine-tune sentence transformer on your domain. Re-embed entire catalog with new model.
+
+Status in your project: Not built. Build after analytics data accumulates.
+
+Layer 10 — Management
+Block 29: Admin Dashboard
+What it is: A web UI for merchants to configure their search behavior without touching code.
+
+What it provides:
+
+
+Synonyms Manager:      Add/edit/delete synonym pairs
+Merchandising Rules:   Pin, boost, ban, redirect
+Analytics View:        Zero-result queries, CTR, trending queries
+Index Status:          How many products indexed, last sync time
+Feed Configuration:    Feed URL, sync schedule, field mapping
+Annotation Tool:       Rate query-result pairs for LTR training
+Technology: Next.js or simple React SPA calling your existing API routes.
+
+Status in your project: Not built.
+
+Block 30: Tenant Manager
+What it is: The system for creating, configuring, and managing multiple client projects.
+
+What it handles:
+
+
+Create project:     provision DB partition, generate API key
+Rotate API key:     generate new key, invalidate old
+Suspend project:    set status = inactive (auth blocks all requests)
+Configure limits:   rate limits, max catalog size, features enabled
+Clone config:       copy synonym/rule config from one project to another
+Status in your project: Partially built. CLI scripts exist for create and rotate-key. No UI or full management API.
+
+Block 31: Health Monitor
+What it is: Watches the system for problems and alerts when things go wrong.
+
+What it monitors:
+
+
+Search latency p99 > 500ms    → alert
+Zero-result rate > 15%        → alert
+Embedding API error rate > 1% → alert
+Index staleness > 24h         → alert (ingest pipeline broken)
+Redis memory > 80%            → alert
+DB connection pool exhausted  → alert
+Technology: Simple cron jobs checking metrics, push to Slack/email on threshold breach.
+
+Status in your project: Not built.
+
+Complete Status Summary
+Layer	Block	Status
+Client	JS SDK	❌ Not built
+Entry	API Gateway	✅ Fastify
+Entry	Auth Middleware	✅ Built
+Entry	Rate Limiter	❌ Not built
+Intelligence	Query Parser	✅ Rule-based, needs LLM upgrade
+Intelligence	Intent Canonicalizer	❌ Not built
+Intelligence	Synonym Expander	❌ Not built
+Search Core	Orchestrator	✅ Built
+Search Core	Keyword Branch	✅ Built
+Search Core	Fuzzy Branch	✅ Built
+Search Core	Semantic Branch	✅ Built
+Search Core	RRF Fusion	✅ Built
+Ranking	Cross-Encoder Re-ranker	❌ Not built
+Ranking	LTR Model	❌ Not built
+Ranking	Behavioral Boosts	❌ Not built
+Business	Merchandising Rules	❌ Not built
+Business	Response Formatter	⚠️ Partial
+Data	Search Index	✅ pgvector in Supabase
+Data	Cache (Redis)	❌ Not built
+Data	Relational DB	⚠️ Partial (projects table only)
+Ingestion	Feed Ingestion API	❌ Not built
+Ingestion	Catalog Enricher	❌ Not built
+Ingestion	Embedding Service	✅ Query-time only
+Ingestion	Job Queue	❌ Not built
+Learning	Analytics Collector	❌ Not built
+Learning	Analytics Store	❌ Not built
+Learning	ML Pipeline	❌ Not built
+Management	Admin Dashboard	❌ Not built
+Management	Tenant Manager	⚠️ CLI scripts only
+Management	Health Monitor	❌ Not built
+Built: 9 blocks. Partial: 4 blocks. Not built: 18 blocks.
+
+The 9 built blocks are exactly the right 9 to have built first — the search core itself. Everything else is infrastructure around it.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+how can client sdk send query__embedding where will it computes it
+
+Option 1 — Server handles it (default, simplest)
+Client sends no query_embedding. The server calls HF API itself. Works out of the box, adds 200-600ms latency.
+
+
+POST /search
+{ "query": "white LED anchor light" }
+Option 2 — Dedicated /embed endpoint (two-step, recommended)
+Client first fetches the embedding from our API, then reuses it — useful for autocomplete where you want to pre-fetch as the user types, or cache by query string.
+
+
+POST /embed         → { embedding: [0.1, 0.2, ...] }
+POST /search        → { query: "...", query_embedding: [0.1, ...] }
+This would need a new /embed route (simple to add — just calls fetchEmbedding and returns the array).
+
+Option 3 — Client calls HF directly
+Client has its own HF token and calls the same model (all-MiniLM-L6-v2). Computes the vector client-side, sends it with every search. Removes server-side latency entirely but requires the client to manage the HF token.
+
+
+// Browser/Node client SDK
+const embedding = await hf.featureExtraction({ model: 'all-MiniLM-L6-v2', inputs: query });
+await search({ query, query_embedding: embedding });
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+klevu does catalog enrichment at ingest time i want to know how it does it
+like there are 2 3 data fields in table 1 title 2 description 3 metadata 
+in metadata we can add anydata we want but we make it structured 
+metadata = {
+  table_data : {
+    category:tshirt,
+    brand:patagonia,
+    color:black,
+    .....
+  },
+  enrichement_data : {
+    style:freestyle,
+    coller:white,
+    tshirt_type:polo,
+    ....
+  }
+}
+
+is it work like this or not?
+
+answer :
+
+Your instinct about separating raw data from enrichment is right, but don't nest — flatten everything into one metadata level. Here's why and how:
+
+The problem with nesting:
+
+
+// Your proposed structure — filtering breaks
+metadata -> 'table_data' ->> 'brand'   // awkward, deep path
+metadata -> 'enrichment_data' ->> 'collar'  // can't filter easily with current code
+Every filter in buildFilterClause does metadata ->> 'key' — one level deep. Nested objects break this.
+
+How Klevu actually does enrichment:
+
+The enrichment doesn't live in metadata at all. It lives in the body/search text — the field that gets embedded and keyword-indexed.
+
+
+title:  "Patagonia Polo Shirt"               ← short, human label
+body:   "patagonia polo shirt black collar    ← ENRICHED TEXT (embedded + tsvector)
+         white freestyle cut cotton casual
+         wear tshirt men t-shirt tee"
+metadata: {                                   ← FLAT, filterable attributes
+  brand:      "patagonia",
+  category:   "tshirt",
+  color:      "black",
+  collar:     "white",
+  style:      "freestyle",
+  tshirt_type: "polo",
+  price:      3500,
+  in_stock:   true
+}
+The enrichment pipeline at ingest time:
+
+Client sends raw product data
+Your ingest layer builds body by combining all text fields + inferred terms + synonyms
+That enriched body gets embedded → stored as the vector
+Metadata stays flat → used for filters, facets, price ranges
+Concretely — your ingest payload should look like:
+
+
+POST /ingest
+{
+  "records": [{
+    "source_id": "SKU-001",
+    "title": "Patagonia Polo Shirt",
+    "body": "patagonia polo shirt black collar white freestyle cotton casual men tshirt tee",
+    "metadata": {
+      "brand": "patagonia",
+      "category": "tshirt",
+      "color": "black",
+      "collar": "white",
+      "style": "freestyle",
+      "price": 3500,
+      "in_stock": true
+    }
+  }]
+}
+The client builds body by enriching at their end before sending to your API. Or you add an enrichment step inside /ingest (synonym expansion, attribute inference) before embedding. That's the Klevu model — intelligence at index time, simple query processing at search time.
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+does klevu's internal working same as youtube homepage suggested videos 
+
+answer 
+
+Same family of techniques, completely different goal. Here's the breakdown:
+
+YouTube Homepage	Klevu Search
+Driver	No query — infers intent from history	Explicit query — user typed something
+Core signal	"Users like you watched X" (collaborative filtering)	"Users who searched THIS bought X"
+Vectors	UserVector ↔ VideoVector	QueryVector ↔ ProductVector
+Ranking goal	Maximize watch time / engagement	Maximize purchase conversion
+Personalization	Per-user (your watch history shapes everything)	Per-query (CTR/purchase rate for that exact search term)
+Cold start	Hard — new users get generic content	Easy — new users still get relevant keyword matches
+Where they are the same:
+
+Both use bi-encoder embedding + ANN (HNSW) for candidate retrieval
+Both have a two-stage pipeline: retrieve 100 candidates → re-rank top 10
+Both use behavioral signals (clicks, engagement) to boost ranking
+Both train on user feedback loops over time
+The fundamental difference:
+
+YouTube has no query. It has to guess what you want by looking at who you are (watch history, subscriptions, location, time of day). The entire system is about predicting interest.
+
+Klevu has an explicit query. The user already told you what they want. The system's job is to find it accurately and then nudge ranking with "what did other people buy after searching this exact phrase."
+
+Mental model:
+
+YouTube = "Who are you? What do you like?" → serve content
+Klevu = "What are you looking for?" → find it, then optionally personalize the ranking order
+Klevu only looks like YouTube at the re-ranking layer — the behavioral boost on top. The retrieval core is query-driven, not user-driven.
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+can you tell me how instagram feed generation work like I am scrolling reels i go to home page at home page feed I get a suggested post i liked it or just watched it for more time and got onto the profile page of that post account then there are chances that I will get similar posts in my feeds and there are high chances that I will get related posts like if I see marketing reels of thrift cloths then I will highly likely to see same tier marketing videos like damaged AC refrigerator marketing reels/posts
+
+answer : 
+How Instagram Feed Works
+Stage 1 — Signal Collection (everything you do is data)
+Action	Signal Strength
+Watched full reel	Strong positive
+Visited profile after watching	Very strong — shows genuine interest
+Liked / saved	Strong positive
+Scrolled past in < 1 second	Negative
+Watched 3s then scrolled	Weak positive
+Followed after watching	Strongest possible
+Stage 2 — Two Towers (same as YouTube / Klevu)
+
+User Tower                     Content Tower
+──────────────                 ──────────────
+Your watch history    →        Video visual features
+Accounts you follow   →  ·     Audio/music features
+Interactions today    →        Caption text
+Demographics          →        Engagement rate
+                               Creator profile
+        ↓                            ↓
+   UserVector              ContentVector
+               ↘          ↙
+            dot product similarity
+               = ranking score
+Instagram updates your UserVector in near-real-time. When you visit that thrift profile, your vector shifts toward "budget fashion / secondhand goods" immediately.
+
+Stage 3 — Why You Get the AC Refrigerator Reel
+This is the interesting part — two signals fire at once:
+
+Signal A: Collaborative Filtering
+
+"1 million people who watched thrift clothing reels also watched refurbished appliance reels"
+
+Instagram knows this pattern from aggregate behavior. It doesn't need to understand what thrift clothes or ACs are — it just sees the user overlap.
+
+Signal B: Content-tier similarity
+Both reels share the same "tier" of attributes:
+
+Same production style: UGC-style, storytelling, before/after
+Same audience demographic: budget-conscious buyers
+Same marketing funnel: dropshipping / reseller arbitrage ads
+Same engagement pattern: comment section full of "where to buy?"
+So the content vectors of both reels are close even though the products are completely unrelated. Instagram sees "videos targeting deal-seekers" as one cluster.
+
+The Full Pipeline
+
+Pool of ALL content (billions of posts)
+         ↓
+[Candidate Generation]  — ANN search, find ~10,000 candidates
+         ↓                 matching your UserVector
+[Scoring / Ranking]     — Two-tower score × engagement rate × recency
+         ↓
+[Filters]               — Remove seen posts, blocked accounts
+         ↓
+[Policy Layer]          — Inject diversity (not 10 reels from same creator)
+                        — Inject ads (every ~5 posts)
+                        — Cap sensitive content %
+         ↓
+[Served Feed]           — Top 20-50 posts, load more on scroll
+Connection to Klevu / Your Search Engine
+Instagram Feed	Klevu / Your Engine
+Input	No query — just your history	Explicit query
+Retrieval	UserVector ↔ ContentVector	QueryVector ↔ ProductVector
+Re-ranking	Engagement rate, watch time	CTR, purchase rate per query
+Cold start	Hard (new users)	Easy (keyword search still works)
+Personalization	Everything is personalized	Optional boost layer
+The mechanics (embedding → ANN → re-rank → filter → serve) are identical. The difference is Instagram has no query — it has to guess what you want. Your search engine already knows — the user typed it.
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+how candidate generation happen for millions of active users 
+there are like 100s of billions of posts out of which we have to 
+decide first 50 posts to display on users home page and reels section
+how does this happens at scale
+
+answer 
+
+The Core Insight — Never Search All Billions at Request Time
+The system is built so that by the time you open Instagram, the hard work is already done. It's a pre-computation + cascading funnel architecture.
+
+The Funnel
+
+100 Billion posts
+       ↓
+[Multiple Parallel Retrievers]  → ~10,000 candidates  (milliseconds)
+       ↓
+[Light Ranker]                  → ~1,000 candidates    (fast ML model)
+       ↓
+[Heavy Ranker]                  → ~200 candidates      (full two-tower)
+       ↓
+[Policy + Diversity Filter]     → 50 posts served
+Stage 1 — Multiple Parallel Retrievers (the real trick)
+No single retriever searches all 100B posts. Instead, 5-6 specialized retrievers run in parallel, each covering a different slice of the content space:
+
+Retriever	What it finds	~Candidates
+Follow graph	Recent posts from accounts you follow	500
+Interest ANN	Posts whose vector is close to your UserVector	2,000
+Social graph	Posts liked/saved by people you follow	800
+Similar accounts	Posts from creators like those you follow	1,000
+Trending in interest	Top content in your topic cluster right now	500
+Collaborative filter	"Users like you also watched..."	1,200
+Total: ~6,000 candidates. All retrieved in parallel, merged, deduped → ~4,000 unique candidates.
+
+How ANN Works at 100B Posts Scale
+They don't run ANN on all 100B. The content space is pre-sharded:
+
+
+100B posts pre-indexed into FAISS (Facebook's ANN library)
+Split across ~thousands of machines, each holding a shard
+
+Request comes in:
+  → Broadcast UserVector to ALL shard machines simultaneously
+  → Each machine returns its local top-100 (ANN on its slice)
+  → Central aggregator merges, takes global top-2000
+  → Total time: ~20-50ms
+Each content shard is ~50-100M posts. ANN on 100M with HNSW ≈ 2-5ms. Run in parallel across shards → still 2-5ms total.
+
+Pre-Computation (what makes this possible)
+The system is fast because expensive work happens before you open the app:
+
+Every few minutes (background jobs):
+
+Recompute UserVector for all active users from recent interactions
+Re-embed new posts and insert into FAISS index
+Update collaborative filter clusters ("users who liked X also liked Y")
+Pre-build interest clusters: bucket all users into ~10,000 interest topics
+At request time (fast path):
+
+Lookup your pre-computed UserVector (cache hit, 1ms)
+Run 6 parallel retrievers (20-50ms)
+Score 4,000 candidates with light ranker (10ms)
+Score top 1,000 with heavy ranker (20ms)
+Apply policy rules, return 50 posts (~5ms)
+Total: ~60-100ms to serve your feed
+
+How Your Interest Cluster Works (the thrift → AC connection)
+
+All users pre-clustered into interest topics:
+  Cluster #4471: "budget conscious shoppers"
+      → users who engaged with: thrift, refurb, deals, DIY repair
+      → top content: thrift hauls, appliance flips, reseller vlogs
+
+When you like a thrift reel:
+  → Your UserVector shifts toward Cluster #4471
+  → Interest retriever now pulls from Cluster #4471's content pool
+  → That pool includes: refurb AC reels (same cluster, different product)
+This is why the AC reel appears — Instagram never knew "thrift clothes" and "damaged AC" are related. It just saw that the same 2 million users engage with both, so they live in the same interest cluster.
+
+Relation to Your Search Engine
+Instagram	Your Engine
+Retrieval	6 parallel retrievers	3 parallel search branches (keyword, fuzzy, semantic)
+ANN	FAISS across sharded machines	pgvector HNSW on single DB
+Merge	Aggregate from all retrievers	RRF fusion
+Re-ranking	Two-stage light → heavy ranker	Single RRF score (LTR is next step)
+Scale	100B posts, 2B users	Thousands of products per tenant
+Your architecture is the same pattern — just without the sharding layer, because you don't need it at your scale. pgvector HNSW handles millions of products per tenant with no problem.
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+what is recency 
+
+answer
+
+Recency = how recent an action/content is. The more recent, the more weight it gets.
+
+In user interest tracking:
+
+You watched a fitness reel 6 months ago and haven't touched fitness content since. Instagram doesn't treat that the same as watching a fitness reel yesterday.
+
+
+Signal weight = original_strength × time_decay
+
+Time decay: e^(-λ × days_ago)
+
+Same "like" action, different ages:
+  Today    → 1.0  (full weight)
+  1 week   → 0.7
+  1 month  → 0.3
+  6 months → 0.05  (almost zero)
+Old signals fade. Recent signals dominate. Your current interests reflect what you've been doing lately, not your entire history equally.
+
+In content ranking:
+
+A post from 5 minutes ago ranks higher than the same post from 3 days ago, all else equal. Because stale content = worse experience (you might have already seen it elsewhere).
+
+In your search engine:
+
+The sortItems() function in src/lib/search.js already uses recency as a sort option:
+
+
+if (sort.field === 'created_at') {
+  sorted.sort((left, right) => {
+    const leftTime = new Date(left.created_at).getTime();
+    ...
+  });
+}
+And even without explicit sort, created_at DESC is the tiebreaker inside each search branch — so among equally relevant products, newer ones surface first.
+
+One sentence: Recency means recent things matter more than old things, and that advantage shrinks the older it gets.
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+if we train NER model on accumulated query logs will it work for all the clients or we have to use it for only that client
+
+answer 
+
+Two Types of Entities: Universal vs Domain-Specific
+Entity Type	Examples	Cross-client?
+Price intent	"under 500", "between 100-200"	✅ Universal — same pattern everywhere
+Sort intent	"cheapest", "newest", "best rated"	✅ Universal
+Color	"red", "black", "white"	✅ Mostly universal
+Condition	"new", "used", "refurbished"	✅ Universal
+Brand	"Mastervolt", "Patagonia", "Nike"	❌ Completely client-specific
+Category	"anchor light", "polo shirt", "GPU"	❌ Domain-specific
+Attributes	"12V", "XL", "organic cotton"	❌ Domain-specific
+What a Shared Model Can Learn
+If you train on query logs from ALL clients together:
+
+
+Client A (Marine):   "mastervolt battery under 500"
+Client B (Fashion):  "patagonia jacket under 5000"
+Client C (Electronics): "samsung monitor under 30000"
+The model learns:
+
+PRICE_MAX pattern: [brand?] [product?] under [number] → works for all clients ✅
+"mastervolt" = BRAND: only useful for marine clients ❌ (confuses fashion client)
+"jacket" = CATEGORY: only useful for fashion clients ❌
+The shared model gets universal patterns right. It gets domain entities wrong when applied across clients.
+
+The Right Architecture — Shared Base + Per-Client Dictionary
+
+Layer 1: Shared NER model (trained on all query logs)
+         → Extracts: PRICE, SORT_INTENT, COLOR, CONDITION, QUANTITY
+         → Works identically for all clients
+
+Layer 2: Per-client entity dictionary (auto-built from their catalog)
+         → Extracts: BRAND, CATEGORY, domain-specific attributes
+         → Imtra: ["mastervolt", "victron", "anchor light", "bilge pump"]
+         → Fashion: ["patagonia", "nike", "polo", "tshirt"]
+The dictionary is built automatically at ingest time — when products come in, you extract unique values for brand, category, etc. from metadata and build a lookup table. No training needed.
+
+When to Fine-Tune Per Client
+Once a client has 1,000+ query logs, you can fine-tune the shared model on their specific queries. This teaches it:
+
+Their users' vocabulary ("navlight" = anchor navigation light)
+Their brand spellings/typos ("patagonya" = patagonia)
+Domain shorthand ("MFD" = multifunction display for marine)
+
+Shared base model
+    → Fine-tune on Imtra's 5,000 query logs
+    → Imtra-specific model (better for marine, doesn't affect others)
+What Your Query Parser Does Now
+Your current src/lib/query-parser.js is already this architecture — just rule-based instead of ML:
+
+Shared rules: price regex, sort keywords, color list → universal, works for all clients
+ALLOWED_FILTER_KEYS: acts as the per-client dictionary (manually defined per tenant)
+When you eventually add ML NER, you replace the regex rules with a model but keep the same two-layer structure.
+
+d:\DevdattRupapara\AI Search Engine\notes.txt
+do we have to train 2 kind of models 1 shared accross all the domains and 1 for specific client/domain
+Not necessarily two trained models. The practical answer is:
+
+1 trained model + 1 lookup dictionary per client
+
+
+Trained Model (shared, ML)
+└── Recognizes universal patterns
+    price, sort intent, color, condition, quantity
+    → same weights for all clients, never changes per client
+
+Client Dictionary (not trained, just data)
+└── Imtra Marine:  brands=[mastervolt, victron], categories=[bilge pump, anchor light]
+└── Fashion Co:    brands=[patagonia, nike],     categories=[polo, tshirt, jacket]
+    → auto-built from their product catalog at ingest time, zero training cost
+You only train a second model when:
+
+A client has 10,000+ queries AND
+The shared model makes mistakes specific to their domain (e.g., "MFD" not recognized as a product category)
+That's an optional fine-tune of the shared model, not a separate model from scratch. Fine-tuning takes hours, not weeks, because you start from the shared weights.
+
+Realistic timeline for your engine:
+
+Stage	What you have	Cost
+Now	Rule-based parser (regex)	Zero
+5,000 queries/client	Add client dictionary (auto from catalog)	Zero
+50,000+ queries total	Train shared NER on all query logs	Medium — one-time
+Per-client fine-tune	Fine-tune shared model per tenant	Low — reuses shared
+For your current stage (early MVP, one client), you don't need any ML model yet. The rule-based parser + client dictionary from the catalog is enough to get to real users and start collecting the query logs you'd eventually train on.
+
+
+NER = Named Entity Recognition
+
+It's a model that reads a sentence and labels specific words as named entities — things that have a type/category.
+
+General NER (what you learned in school):
+
+
+"Apple released the iPhone 15 in California"
+ Apple → ORGANIZATION
+ iPhone 15 → PRODUCT
+ California → LOCATION
+Search NER (what you'd build for this engine):
+
+
+"mastervolt battery under 500 in black"
+ mastervolt → BRAND
+ battery    → CATEGORY
+ 500        → PRICE_MAX
+ black      → COLOR
+What it replaces in your current code:
+
+Right now src/lib/query-parser.js does this with regex patterns:
+
+
+// This IS a hand-written NER — just rule-based instead of ML
+/under\s+(\d+)/i  → PRICE_MAX
+/(black|white|red|...)/i → COLOR
+A trained NER model replaces these regex rules with a neural network that handles typos, unusual phrasing, and domain vocabulary that regex can't catch.
+
+One sentence: NER is the part of the system that reads "mastervolt bilge pump under 300 in black" and knows which word is a brand, which is a category, which is a price limit, and which is a color.
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+total how many type of models we have to train lightGBM LTR model on annotated data , fine tune embedding model on domain click data, self-hosted ONNX model, NER(named entity recognition) model on accumulated query logs
+
+answer
+
+Quick clarification first — ONNX is not a model to train. It's a deployment format. You convert an already-trained model into ONNX format so it runs locally fast (5-20ms) instead of calling HF API (200-600ms). So the actual training count is 3, not 4.
+
+3 Models to Train — Full Picture
+#	Model	What it does	Data needed	When it's worth it
+1	NER model	Extracts BRAND, CATEGORY, PRICE, COLOR from raw query text	~5,000 annotated queries (query + entity labels)	50K+ total queries across all clients
+2	Fine-tuned embedding	Better vector similarity for your domain (marine, fashion, etc.)	~10,000 (query, clicked product) pairs per domain	100K+ clicks per client
+3	LightGBM LTR	Re-ranks RRF results using behavioral signals (CTR, purchase rate, etc.)	~50K search events with clicks + relevance labels	500K+ search events
+ONNX — Deployment, Not Training
+
+You take Model #1 or #2 after training
+→ Convert to ONNX format (one command: torch.onnx.export())
+→ Run locally via onnxruntime (Node.js or Python sidecar)
+→ Latency drops from 200-600ms (HF API) to 5-20ms (local)
+Every model you train can be deployed via ONNX. It's not a separate training task.
+
+Priority Order for Your Engine
+
+Right now (MVP)
+└── No ML models — rule-based NER (regex) + HF API embedding + RRF
+    ✅ Already built
+
+After 1st real client goes live
+└── Client entity dictionary (auto from catalog) — zero training
+
+After 10K queries accumulated
+└── Train NER model → deploy as ONNX → remove regex rules
+└── Deploy embedding model as ONNX → remove HF API dependency
+
+After 50K queries + click data
+└── Fine-tune embedding on (query, clicked product) pairs
+    → better semantic relevance for your domain
+
+After 100K+ search events with purchase data
+└── Train LightGBM LTR
+    → behavioral re-ranking (CTR, purchase rate per query-product pair)
+    → this is Klevu's actual moat
+One More (Optional) — Cross-Encoder Reranker
+You can either:
+
+Use Cohere Rerank API (no training, pay per call) — fastest to add
+Train your own cross-encoder (fine-tune BERT on relevance pairs) — expensive, only after you have human relevance labels
+For your scale, Cohere API is the right call until you hit 1M+ searches/month.
+
+Summary: 3 models total, none needed right now. They unlock in order — NER first (cheapest to train, lowest data requirement), embedding fine-tune second, LTR last (most data hungry, highest impact).
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+is search engine have any thing to do with personalization recommendation engine 
+
+answer
+
+They're separate systems that share infrastructure and optionally talk to each other.
+
+Core Difference
+Search Engine	Recommendation Engine
+Input	User typed a query	No query — infer from history
+Goal	Find what user asked for	Predict what user might want
+Primary signal	Query text	User behavior history
+Example	"black polo shirt" → show black polo shirts	Homepage → show what you'll probably like
+Where They Overlap
+Shared infrastructure:
+
+Same product embeddings (both use vectors)
+Same ANN index (both query HNSW)
+Same behavioral data (clicks, purchases feed both)
+Where they connect:
+
+
+Search Engine
+└── Returns results for "polo shirt"
+└── OPTIONAL: personalization boost layer
+    → "this user always buys Patagonia" → boost Patagonia results
+    → "this user buys budget items" → boost lower price results
+    → This is recommendation logic sitting on top of search
+Two Ways They Can Work Together
+1. Post-search personalization (light, common)
+Search finds relevant results → recommendation layer re-orders them based on user history.
+
+
+Search: "polo shirt" → 50 results
+Personalization boost: user bought Patagonia 3 times → Patagonia moves to rank #1
+2. "You might also like" / "Customers also bought" (separate system)
+Not search at all — pure recommendation. No query, just product-to-product similarity.
+
+
+User viewing Product A → recommendation engine → "people who bought A also bought B, C, D"
+For Your Engine Right Now
+Your engine is pure search — no personalization layer yet. That's correct for MVP.
+
+Personalization becomes relevant when:
+
+You have per-user history (login/session tracking)
+You have enough behavioral data (clicks, purchases) to make meaningful boosts
+You have multiple clients with repeat users (e-commerce with accounts)
+The building block to add it later is simple — after RRF fusion, apply a score multiplier based on user history before returning results. The search core doesn't change at all.
+
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+can you tell me what do i need to implement on demand autocomplete on input box with query suggestions
+
+answer 
+
+Data Sources for Suggestions (pick one or combine)
+Source	What it returns	Pros	Cons
+Past query logs	"anchor light", "bilge pump 12v"	Real user language, ranked by popularity	Empty on day 1
+Product title prefix	"Mastervolt MLI Ultra 12/5000"	Available immediately from catalog	Too verbose, not query-like
+Brand/category values	"Mastervolt", "Anchor Lights"	Clean, structured	Limited variety
+Best approach: combine all three, prioritized in that order.
+
+What You Need to Build
+1. query_suggestions table (migration)
+
+
+CREATE TABLE query_suggestions (
+    project_id   TEXT NOT NULL,
+    query_text   TEXT NOT NULL,
+    search_count INT NOT NULL DEFAULT 1,
+    last_used_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (project_id, query_text)
+);
+CREATE INDEX ON query_suggestions (project_id, search_count DESC);
+2. Populate after every successful search (inside /search route)
+
+
+// After searchRecords() returns results
+if (results.items.length > 0) {
+  await app.db.query(`
+    INSERT INTO query_suggestions (project_id, query_text)
+    VALUES ($1, $2)
+    ON CONFLICT (project_id, query_text)
+    DO UPDATE SET
+      search_count = query_suggestions.search_count + 1,
+      last_used_at = now()
+  `, [projectId, intent.query]);
+}
+Only save queries that returned results — never suggest zero-result queries.
+
+3. GET /autocomplete?q=anch&limit=8 endpoint
+
+
+// Step 1: past queries prefix match
+SELECT query_text, search_count
+FROM query_suggestions
+WHERE project_id = $1 AND query_text ILIKE $2
+ORDER BY search_count DESC
+LIMIT 5
+
+-- $2 = 'anch%'
+
+// Step 2: product title prefix match (fill remaining slots)
+SELECT DISTINCT title
+FROM search_entities
+WHERE project_id = $1 AND title ILIKE $2
+LIMIT 3
+Merge both, deduplicate, return top 8.
+
+4. Frontend — debounced input
+
+
+let timer;
+input.addEventListener('input', (e) => {
+  clearTimeout(timer);
+  const q = e.target.value.trim();
+  if (q.length < 2) { hideSuggestions(); return; }
+
+  timer = setTimeout(async () => {
+    const res = await fetch(`/autocomplete?q=${encodeURIComponent(q)}`);
+    const { suggestions } = await res.json();
+    renderDropdown(suggestions);
+  }, 200); // wait 200ms after user stops typing
+});
+Full Flow
+
+User types "anch"  (after 200ms debounce)
+    ↓
+GET /autocomplete?q=anch
+    ↓
+Query 1: past queries LIKE 'anch%'
+  → "anchor light" (searched 142 times)
+  → "anchor chain" (searched 38 times)
+
+Query 2: product titles LIKE 'anch%'
+  → "Anchor Light LED Double"
+  → "Anchor Chain 6mm"
+
+Merge → return 5 suggestions in <20ms
+    ↓
+Dropdown shows:
+  🔍 anchor light
+  🔍 anchor chain
+  📦 Anchor Light LED Double
+  📦 Anchor Chain 6mm
+What Needs to Be Added to Your Codebase
+Migration: query_suggestions table
+Update /search route in src/app.js — save query after successful search
+New GET /autocomplete route in src/app.js
+No new lib files needed — queries are simple enough to inline in the route
